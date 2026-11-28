@@ -238,4 +238,204 @@
             };
 
             currentXHR.onload = function() {
+                if (isAborted) return; 
+                if (currentXHR.status === 200) {
+                    upPercent.textContent = 'Hoàn tất!';
+                    progressBar.style.width = '100%';
+                    progressBar.style.background = '#4CAF50';
+                    btnCancel.style.display = 'none'; 
+                    loadFileList();
+                    setTimeout(() => { progressBox.style.display = 'none'; }, 1500);
+                } else {
+                    alert("Lỗi upload file!");
+                    progressBox.style.display = 'none';
+                }
+                currentXHR = null;
+                e.target.value = '';
+            };
+
+            currentXHR.onerror = function() {
                 if (isAborted) return;
+                alert("Lỗi kết nối mạng!");
+                progressBox.style.display = 'none';
+                currentXHR = null;
+                e.target.value = '';
+            };
+
+            currentXHR.send(form);
+        });
+
+        function cancelUpload() {
+            if (currentXHR) {
+                isAborted = true; 
+                currentXHR.abort();
+                document.getElementById('upPercent').textContent = 'Đã hủy';
+                document.getElementById('progressBar').style.background = '#f44336';
+                document.getElementById('btnCancelUpload').style.display = 'none';
+                document.getElementById('fileInput').value = '';
+                currentXHR = null;
+                setTimeout(() => {
+                    document.getElementById('uploadProgressBox').style.display = 'none';
+                }, 1500);
+            }
+        }
+
+        async function loadFileList() {
+            const container = document.getElementById('filesContainer');
+            try {
+                const res = await fetch('/api/files');
+                const data = await res.json();
+                if (data.files.length === 0) { 
+                    container.innerHTML = '<p style="text-align:center;color:#999;">Chưa có file.</p>'; 
+                    return; 
+                }
+                container.innerHTML = data.files.map(f => `
+                    <div class="file-item">
+                        <div class="file-info">
+                            <span class="file-name">📎 ${f.name}</span>
+                            <span class="file-size">${(f.size/1024).toFixed(1)} KB ${f.origin==='remote' ? '<span style="color:#ff9800;font-size:10px;">(từ ĐT)</span>' : ''}</span>
+                        </div>
+                        <div class="file-actions">
+                            <a href="${f.url}" download="${f.name}" title="Tải xuống">⬇️</a>
+                            <button onclick="deleteFile('${f.name}')" title="Xoá file">🗑️</button>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (err) {}
+        }
+
+        async function deleteFile(name) {
+            if (!confirm(`Bạn có chắc muốn xoá file này?`)) return;
+            try {
+                await fetch('/api/remove-file', {
+                    method: 'POST',
+                    body: JSON.stringify({ name: name })
+                });
+                await loadFileList();
+            } catch (err) { alert('Lỗi khi xoá file!'); }
+        }
+
+        let notesList = [];
+        let currentEditIndex = -1;
+        let isTyping = false;
+
+        async function fetchNotesFromServer(isAutoRefresh = false) {
+            if (isAutoRefresh && (currentEditIndex !== -1 || isTyping)) return;
+            try {
+                const res = await fetch('/api/text');
+                const data = await res.json();
+                const newData = Array.isArray(data) ? data : [];
+                if (JSON.stringify(newData) !== JSON.stringify(notesList)) {
+                    notesList = newData;
+                    renderNotes();
+                }
+            } catch (err) {}
+        }
+
+        function renderNotes() {
+            const container = document.getElementById('notesContainer');
+            if (notesList.length === 0) {
+                container.innerHTML = '<p style="text-align:center;color:#999;font-style:italic;">Chưa có văn bản nào. Bấm "Tạo mới" để thêm!</p>';
+                return;
+            }
+            container.innerHTML = notesList.map((note, index) => {
+                let stateClass = (index === currentEditIndex) ? "editing" : "";
+                return `
+                <div class="note-item ${stateClass}" id="note-item-${index}" onclick="highlightNote(${index})">
+                    <div class="note-text" onclick="openModal(${index})">${note || '<i style="color:#aaa;">(Trống)</i>'}</div>
+                    <div class="note-actions">
+                        <button class="btn-icon btn-edit" onclick="event.stopPropagation(); openModal(${index})" title="Chỉnh sửa">✏️</button>
+                        <button class="btn-icon btn-copy" onclick="event.stopPropagation(); copyNote(${index})" title="Sao chép">📋</button>
+                        <button class="btn-icon btn-del" onclick="event.stopPropagation(); deleteNote(${index})" title="Xóa">🗑️</button>
+                    </div>
+                </div>
+            `}).join('');
+        }
+
+        function highlightNote(index) {
+            document.querySelectorAll('.note-item').forEach(el => el.classList.remove('editing', 'saved'));
+        }
+
+        async function addNewNote() {
+            notesList.push("");
+            await syncNotesToServer();
+            currentEditIndex = notesList.length - 1;
+            renderNotes();
+            openModal(currentEditIndex);
+        }
+
+        async function deleteNote(index) {
+            if(!confirm("Xóa văn bản này?")) return;
+            notesList.splice(index, 1);
+            if(currentEditIndex === index) currentEditIndex = -1;
+            await syncNotesToServer();
+            renderNotes();
+        }
+
+        function copyNote(index) {
+            copyTextToClipboard(notesList[index]);
+        }
+
+        async function syncNotesToServer() {
+            try {
+                await fetch('/api/text/save', {
+                    method: 'POST',
+                    body: JSON.stringify(notesList)
+                });
+            } catch (err) {}
+        }
+
+        function openModal(index) {
+            currentEditIndex = index;
+            document.getElementById('modalTextarea').value = notesList[index] || "";
+            document.getElementById('editModal').style.display = 'flex';
+            document.getElementById('modalTextarea').addEventListener('input', () => { isTyping = true; });
+            renderNotes();
+        }
+
+        function closeModal() {
+            document.getElementById('editModal').style.display = 'none';
+            currentEditIndex = -1;
+            isTyping = false;
+            renderNotes();
+        }
+
+        async function saveModal() {
+            const text = document.getElementById('modalTextarea').value;
+            notesList[currentEditIndex] = text;
+            
+            document.getElementById('editModal').style.display = 'none';
+            const savedIndex = currentEditIndex;
+            currentEditIndex = -1;
+            isTyping = false;
+            
+            renderNotes();
+            const savedItem = document.getElementById('note-item-' + savedIndex);
+            if (savedItem) {
+                savedItem.classList.add('saved');
+                setTimeout(() => savedItem.classList.remove('saved'), 1500);
+            }
+            await syncNotesToServer();
+        }
+
+        async function loadShareInfo() {
+            const urlEl = document.getElementById('shareUrl');
+            urlEl.value = 'Đang lấy IP...';
+            try {
+                const res = await fetch('/api/my-ip');
+                const data = await res.json();
+                const url = `http://${data.ip}:8000`;
+                urlEl.value = url;
+                document.getElementById('qrcode').innerHTML = '';
+                new QRCode(document.getElementById('qrcode'), { text: url, width: 180, height: 180 });
+            } catch (_) {
+                urlEl.value = window.location.href;
+            }
+        }
+
+        function copyLink() {
+            copyTextToClipboard(document.getElementById('shareUrl').value);
+        }
+    </script>
+</body>
+</html>

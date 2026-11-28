@@ -61,30 +61,14 @@
         .apk-box { background:#fff3e0; padding:20px; border-radius:12px; text-align:center; border:2px dashed #ff9800; margin-top:20px; }
         .btn-apk { background:#ff9800; color:white; text-decoration:none; padding:10px 20px; border-radius:8px; display:inline-block; margin-top:10px; font-weight:bold; }
 
-        /* TOAST CSS */
         #toast {
-            visibility: hidden;
-            min-width: 250px;
-            background-color: #333;
-            color: #fff;
-            text-align: center;
-            border-radius: 8px;
-            padding: 12px 16px;
-            position: fixed;
-            z-index: 1000;
-            left: 50%;
-            bottom: 30px;
-            transform: translateX(-50%) translateY(20px);
-            font-size: 14px;
-            opacity: 0;
-            transition: opacity 0.3s, transform 0.3s;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            visibility: hidden; min-width: 250px; background-color: #333; color: #fff;
+            text-align: center; border-radius: 8px; padding: 12px 16px;
+            position: fixed; z-index: 1000; left: 50%; bottom: 30px;
+            transform: translateX(-50%) translateY(20px); font-size: 14px; opacity: 0;
+            transition: opacity 0.3s, transform 0.3s; box-shadow: 0 4px 12px rgba(0,0,0,0.15);
         }
-        #toast.show {
-            visibility: visible;
-            opacity: 1;
-            transform: translateX(-50%) translateY(0);
-        }
+        #toast.show { visibility: visible; opacity: 1; transform: translateX(-50%) translateY(0); }
     </style>
 </head>
 <body>
@@ -132,7 +116,8 @@
             <div class="qr-container"><div id="qrcode"></div></div>
             <div class="apk-box">
                 <h3 style="color:#e65100; margin-bottom:5px;">📱 Tải App cho máy khác</h3>
-                <a href="/download-apk" class="btn-apk">⬇️ Tải File APK</a>
+                <!-- LƯU Ý: THAY LINK GITHUB CỦA BẠN VÀO ĐÂY -->
+                <a href="https://github.com/Automatic-Anywhere/share-file-local-apk/releases/latest/download/app-debug.apk" class="btn-apk">⬇️ Tải File APK</a>
             </div>
         </div>
     </div>
@@ -148,7 +133,6 @@
         </div>
     </div>
 
-    <!-- THẺ TOAST -->
     <div id="toast">Thông báo</div>
 
     <script>
@@ -157,7 +141,6 @@
         let currentXHR = null;
         let isAborted = false;
 
-        // HÀM HIỂN THỊ TOAST
         function showToast(message) {
             const toast = document.getElementById('toast');
             toast.textContent = message;
@@ -172,7 +155,6 @@
             event.currentTarget.classList.add('active');
         }
 
-        // ==================== KHỞI TẠO CLIPBOARD.JS ====================
         function initClipboard() {
             var clipboard = new ClipboardJS('.copy-btn');
             clipboard.on('success', function(e) {
@@ -194,7 +176,6 @@
             });
         }
 
-        // ==================== INIT ====================
         window.addEventListener('DOMContentLoaded', async () => {
             await detectClient();
             fetchNotesFromServer();
@@ -220,7 +201,6 @@
             }
         }
 
-        // ==================== FILE ====================
         async function handleUploadClick() {
             if (isLocalClient) await pickFilesOnServer();
             else document.getElementById('fileInput').click();
@@ -352,7 +332,6 @@
             } catch (err) { showToast('❌ Lỗi khi xoá file!'); }
         }
 
-        // ==================== NOTES ====================
         let notesList = [];
         let currentEditIndex = -1;
         let isTyping = false;
@@ -461,7 +440,6 @@
             showToast('💾 Đã lưu văn bản');
         }
 
-        // ==================== SHARE ====================
         async function loadShareInfo() {
             const urlEl = document.getElementById('shareUrl');
             urlEl.value = 'Đang lấy IP...';

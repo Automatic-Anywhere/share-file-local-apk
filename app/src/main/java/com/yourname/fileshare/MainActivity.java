@@ -86,7 +86,7 @@ public class MainActivity extends AppCompatActivity {
     private Handler connectionCheckHandler = new Handler(Looper.getMainLooper());
     private Runnable connectionCheckRunnable;
 
-    // CẦU NỐI JAVASCRIPT ĐỂ COPY
+    // CẦU NỐI JAVASCRIPT
     public class WebAppInterface {
         Context mContext;
         WebAppInterface(Context c) { mContext = c; }
@@ -434,7 +434,11 @@ public class MainActivity extends AppCompatActivity {
         webSettings.setJavaScriptEnabled(true);
         webSettings.setDomStorageEnabled(true);
         
-        // ĐĂNG KÝ CẦU NỐI JAVASCRIPT
+        // CẤU HÌNH ĐỂ CẦU NỐI JAVASCRIPT HOẠT ĐỘNG
+        webSettings.setAllowFileAccessFromFileURLs(true);
+        webSettings.setAllowUniversalAccessFromFileURLs(true);
+
+        // ĐĂNG KÝ CẦU NỐI
         webView.addJavascriptInterface(new WebAppInterface(this), "AndroidApp");
         
         webView.setWebViewClient(new WebViewClient() {

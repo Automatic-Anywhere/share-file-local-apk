@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>File Share App</title>
     <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <!-- Thư viện Clipboard.js để copy trên mọi trình duyệt điện thoại -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/clipboard.js/2.0.11/clipboard.min.js"></script>
     <style>
         * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI', Tahoma, sans-serif; }
         body { background: #f0f2f5; min-height:100vh; display:flex; justify-content:center; padding:20px 15px; }
@@ -134,39 +136,6 @@
             document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
             document.getElementById(tabId).classList.add('active');
             event.currentTarget.classList.add('active');
-        }
-
-        // ==================== HÀM COPY ====================
-        function copyTextToClipboard(text) {
-            // 1. Thử gọi cầu nối Java (Dành riêng cho App APK)
-            if (window.AndroidApp && window.AndroidApp.copyToClipboard) {
-                window.AndroidApp.copyToClipboard(text);
-                return;
-            }
-            // 2. Fallback cho trình duyệt web
-            if (navigator.clipboard && window.isSecureContext) {
-                navigator.clipboard.writeText(text).then(() => alert('Đã sao chép!')).catch(() => fallbackCopy(text));
-            } else {
-                fallbackCopy(text);
-            }
-        }
-        
-        function fallbackCopy(text) {
-            var textArea = document.createElement("textarea");
-            textArea.value = text;
-            textArea.style.position = "fixed";
-            textArea.style.opacity = "0";
-            document.body.appendChild(textArea);
-            textArea.focus();
-            textArea.select();
-            try {
-                var successful = document.execCommand('copy');
-                if (successful) alert('Đã sao chép!');
-                else alert('Không thể sao chép!');
-            } catch (err) {
-                alert('Lỗi sao chép!');
-            }
-            document.body.removeChild(textArea);
         }
 
         // ==================== INIT ====================
@@ -350,16 +319,25 @@
             }
             container.innerHTML = notesList.map((note, index) => {
                 let stateClass = (index === currentEditIndex) ? "editing" : "";
+                // Lưu ý: Dùng data-clipboard-text để Clipboard.js tự động xử lý
                 return `
                 <div class="note-item ${stateClass}" id="note-item-${index}" onclick="highlightNote(${index})">
                     <div class="note-text" onclick="openModal(${index})">${note || '<i style="color:#aaa;">(Trống)</i>'}</div>
                     <div class="note-actions">
                         <button class="btn-icon btn-edit" onclick="event.stopPropagation(); openModal(${index})" title="Chỉnh sửa">✏️</button>
-                        <button class="btn-icon btn-copy" onclick="event.stopPropagation(); copyNote(${index})" title="Sao chép">📋</button>
+                        <button class="btn-icon btn-copy copy-btn" data-clipboard-text="${escapeHtml(note)}" title="Sao chép">📋</button>
                         <button class="btn-icon btn-del" onclick="event.stopPropagation(); deleteNote(${index})" title="Xóa">🗑️</button>
                     </div>
                 </div>
             `}).join('');
+            
+            // Khởi tạo lại Clipboard cho các nút mới
+            initClipboard();
+        }
+
+        function escapeHtml(text) {
+            if (!text) return "";
+            return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
         }
 
         function highlightNote(index) {
@@ -380,11 +358,6 @@
             if(currentEditIndex === index) currentEditIndex = -1;
             await syncNotesToServer();
             renderNotes();
-        }
-
-        // SỬ DỤNG HÀM COPY CHUNG
-        function copyNote(index) {
-            copyTextToClipboard(notesList[index]);
         }
 
         async function syncNotesToServer() {
@@ -429,7 +402,7 @@
             await syncNotesToServer();
         }
 
-        // ==================== SHARE ====================
+        // ==================== SHARE & COPY ====================
         async function loadShareInfo() {
             const urlEl = document.getElementById('shareUrl');
             urlEl.value = 'Đang lấy IP...';
@@ -440,15 +413,32 @@
                 urlEl.value = url;
                 document.getElementById('qrcode').innerHTML = '';
                 new QRCode(document.getElementById('qrcode'), { text: url, width: 180, height: 180 });
+                initClipboard();
             } catch (_) {
                 urlEl.value = window.location.href;
             }
         }
 
-        // SỬ DỤNG HÀM COPY CHUNG
-        function copyLink() {
-            copyTextToClipboard(document.getElementById('shareUrl').value);
+        // Cài đặt thư viện Clipboard.js
+        function initClipboard() {
+            var clipboard = new ClipboardJS('.copy-btn');
+            clipboard.on('success', function(e) {
+                alert('Đã sao chép!');
+                e.clearSelection();
+            });
+            clipboard.on('error', function(e) {
+                alert('Lỗi sao chép, vui lòng thử lại!');
+            });
         }
+
+        // Nút Copy Link tự động tìm input
+        new ClipboardJS('.btn-secondary', {
+            text: function() {
+                return document.getElementById('shareUrl').value;
+            }
+        }).on('success', function() {
+            alert('Đã copy link!');
+        });
     </script>
 </body>
 </html>

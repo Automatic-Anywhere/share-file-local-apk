@@ -86,7 +86,7 @@ public class MainActivity extends AppCompatActivity {
     private Handler connectionCheckHandler = new Handler(Looper.getMainLooper());
     private Runnable connectionCheckRunnable;
 
-    // CẦU NỐI JAVASCRIPT
+    // --- CẦU NỐI COPY TỪ JS ---
     public class WebAppInterface {
         Context mContext;
         WebAppInterface(Context c) { mContext = c; }
@@ -434,29 +434,14 @@ public class MainActivity extends AppCompatActivity {
         webSettings.setJavaScriptEnabled(true);
         webSettings.setDomStorageEnabled(true);
         
+        // Bật cờ cho phép giao tiếp Javascript
         webSettings.setAllowFileAccessFromFileURLs(true);
         webSettings.setAllowUniversalAccessFromFileURLs(true);
 
-        // ĐĂNG KÝ CẦU NỐI
+        // ĐĂNG KÝ CẦU NỐI JAVASCRIPT
         webView.addJavascriptInterface(new WebAppInterface(this), "AndroidApp");
         
         webView.setWebViewClient(new WebViewClient() {
-            // TỰ ĐỘNG CHÈN HÀM COPY VÀO MỌI TRANG WEB
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                super.onPageFinished(view, url);
-                String js = "javascript:(function() {" +
-                        "   if (!window.copyTextToClipboard) {" +
-                        "       window.copyTextToClipboard = function(text) {" +
-                        "           if (window.AndroidApp && window.AndroidApp.copyToClipboard) {" +
-                        "               window.AndroidApp.copyToClipboard(text);" +
-                        "           }" +
-                        "       };" +
-                        "   }" +
-                        "})()";
-                view.evaluateJavascript(js, null);
-            }
-
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 super.onReceivedError(view, request, error);

@@ -42,15 +42,15 @@ public class FileShareServer extends NanoHTTPD {
             if (Method.GET.equals(method) && ("/".equals(uri) || "/index.html".equals(uri))) {
                 return serveAsset("index.html", MIME_HTML);
             }
+            
+            // CHUYỂN HƯỚNG TẢI APK SANG GITHUB RELEASES
             if (Method.GET.equals(method) && "/download-apk".equals(uri)) {
-                String[] assets = context.getAssets().list("");
-                if (assets != null) {
-                    for (String file : assets) {
-                        if (file.endsWith(".apk")) return serveAsset(file, "application/vnd.android.package-archive");
-                    }
-                }
-                return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "No APK");
+                Response r = newFixedLengthResponse(Response.Status.REDIRECT, MIME_HTML, "");
+                // LƯU Ý: Thay đổi "Automatic-Anywhere/share-file-local-apk" thành tài khoản/repo của bạn
+                r.addHeader("Location", "https://github.com/Automatic-Anywhere/share-file-local-apk/releases/latest/download/app-debug.apk");
+                return r;
             }
+
             if (Method.GET.equals(method) && "/api/my-ip".equals(uri)) {
                 return jsonResponse("{\"ip\":\"" + NetworkUtils.getLocalIpAddress() + "\"}");
             }
@@ -102,12 +102,10 @@ public class FileShareServer extends NanoHTTPD {
             Map<String, String> body = new HashMap<>();
             session.parseBody(body);
             String jsonArray = body.get("postData");
-            
-            // Nếu có data, ghi thẳng mảng JSON xuống file
-            if (jsonArray != null) {
-                try (FileOutputStream fos = new FileOutputStream(noteFile)) {
-                    fos.write(jsonArray.getBytes(StandardCharsets.UTF_8));
-                }
+            if (jsonArray == null) jsonArray = "[]";
+
+            try (FileOutputStream fos = new FileOutputStream(noteFile)) {
+                fos.write(jsonArray.getBytes(StandardCharsets.UTF_8));
             }
             return jsonResponse("{\"ok\":true}");
         } catch (Exception e) {
@@ -121,7 +119,6 @@ public class FileShareServer extends NanoHTTPD {
             InputStream is = context.getAssets().open(name);
             Response r = newChunkedResponse(Response.Status.OK, mime, is);
             r.addHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-            if (name.endsWith(".apk")) r.addHeader("Content-Disposition", "attachment; filename=\"" + name + "\"");
             return r;
         } catch (IOException e) {
             return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Asset not found: " + name);

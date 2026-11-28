@@ -14,6 +14,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
@@ -438,6 +439,10 @@ public class MainActivity extends AppCompatActivity {
         webSettings.setAllowFileAccessFromFileURLs(true);
         webSettings.setAllowUniversalAccessFromFileURLs(true);
 
+        // CẤU HÌNH COOKIE CHO DOWNLOAD
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+
         // ĐĂNG KÝ CẦU NỐI JAVASCRIPT
         webView.addJavascriptInterface(new WebAppInterface(this), "AndroidApp");
         
@@ -457,8 +462,15 @@ public class MainActivity extends AppCompatActivity {
             public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
                 MainActivity.this.filePathCallback = filePathCallback;
                 Intent intent = fileChooserParams.createIntent();
-                try { startActivityForResult(intent, FILE_CHOOSER_REQUEST); } 
-                catch (Exception e) { MainActivity.this.filePathCallback = null; return false; }
+                // Cho phép chọn nhiều file
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                try { 
+                    startActivityForResult(Intent.createChooser(intent, "Chọn File"), FILE_CHOOSER_REQUEST); 
+                } 
+                catch (Exception e) { 
+                    MainActivity.this.filePathCallback = null; 
+                    return false; 
+                }
                 return true;
             }
         });
@@ -469,6 +481,11 @@ public class MainActivity extends AppCompatActivity {
                 request.setMimeType(mimeType);
                 request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                 
+                // Thêm Cookie và User-Agent để server không chặn
+                String cookies = CookieManager.getInstance().getCookie(url);
+                request.addRequestHeader("cookie", cookies);
+                request.addRequestHeader("User-Agent", userAgent);
+
                 String filename = URLUtil.guessFileName(url, contentDisposition, mimeType);
                 
                 if (filename.endsWith(".bin") || filename.matches("^\\d+$") || !filename.contains(".")) {
@@ -496,8 +513,32 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    // SỬA LỖI VĂNG APP KHI CHỌN FILE
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == FILE_CHOOSER_REQUEST) {
+            if (filePathCallback != null) {
+                Uri[] results = null;
+                if (resultCode == RESULT_OK) {
+                    if (data != null && data.getClipData() != null) {
+                        // Chọn nhiều file
+                        ClipData clipData = data.getClipData();
+                        results = new Uri[clipData.getItemCount()];
+                        for (int i = 0; i < clipData.getItemCount(); i++) {
+                            results[i] = clipData.getItemAt(i).getUri();
+                        }
+                    } else if (data != null && data.getDataString() != null) {
+                        // Chọn 1 file
+                        results = new Uri[]{Uri.parse(data.getDataString())};
+                    }
+                }
+                filePathCallback.onReceiveValue(results);
+                filePathCallback = null;
+            }
+            return;
+        }
+
+        // Nhận kết quả quét QR
         IntentResult result = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
         if (result != null) {
             if (result.getContents() != null) {
@@ -508,12 +549,8 @@ public class MainActivity extends AppCompatActivity {
             }
             return;
         }
-        if (requestCode == FILE_CHOOSER_REQUEST) {
-            if (filePathCallback != null) {
-                filePathCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
-                filePathCallback = null;
-            }
-        } else { super.onActivityResult(requestCode, resultCode, data); }
+        
+        super.onActivityResult(requestCode, resultCode, data);
     }
 
     @Override

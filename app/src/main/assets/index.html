@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>File Share App</title>
     <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
-    <!-- Thư viện Clipboard.js để copy trên mọi trình duyệt điện thoại -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/clipboard.js/2.0.11/clipboard.min.js"></script>
     <style>
         * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI', Tahoma, sans-serif; }
@@ -104,7 +103,7 @@
             <p style="margin-bottom:10px; font-size:14px; color:#555;">Đường dẫn truy cập:</p>
             <div class="url-box">
                 <input type="text" id="shareUrl" class="input-box" readonly>
-                <button class="btn-secondary" onclick="copyLink()">Copy</button>
+                <button class="btn-secondary copy-link-btn">Copy</button>
             </div>
             <div class="qr-container"><div id="qrcode"></div></div>
             <div class="apk-box">
@@ -136,6 +135,28 @@
             document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
             document.getElementById(tabId).classList.add('active');
             event.currentTarget.classList.add('active');
+        }
+
+        // ==================== KHỞI TẠO CLIPBOARD.JS ====================
+        function initClipboard() {
+            var clipboard = new ClipboardJS('.copy-btn');
+            clipboard.on('success', function(e) {
+                alert('Đã sao chép văn bản!');
+                e.clearSelection();
+            });
+            clipboard.on('error', function(e) {
+                alert('Lỗi sao chép, vui lòng thử lại!');
+            });
+
+            new ClipboardJS('.copy-link-btn', {
+                text: function() {
+                    return document.getElementById('shareUrl').value;
+                }
+            }).on('success', function() {
+                alert('Đã copy link!');
+            }).on('error', function() {
+                alert('Lỗi copy link!');
+            });
         }
 
         // ==================== INIT ====================
@@ -319,7 +340,6 @@
             }
             container.innerHTML = notesList.map((note, index) => {
                 let stateClass = (index === currentEditIndex) ? "editing" : "";
-                // Lưu ý: Dùng data-clipboard-text để Clipboard.js tự động xử lý
                 return `
                 <div class="note-item ${stateClass}" id="note-item-${index}" onclick="highlightNote(${index})">
                     <div class="note-text" onclick="openModal(${index})">${note || '<i style="color:#aaa;">(Trống)</i>'}</div>
@@ -331,7 +351,6 @@
                 </div>
             `}).join('');
             
-            // Khởi tạo lại Clipboard cho các nút mới
             initClipboard();
         }
 
@@ -402,7 +421,7 @@
             await syncNotesToServer();
         }
 
-        // ==================== SHARE & COPY ====================
+        // ==================== SHARE ====================
         async function loadShareInfo() {
             const urlEl = document.getElementById('shareUrl');
             urlEl.value = 'Đang lấy IP...';
@@ -413,32 +432,10 @@
                 urlEl.value = url;
                 document.getElementById('qrcode').innerHTML = '';
                 new QRCode(document.getElementById('qrcode'), { text: url, width: 180, height: 180 });
-                initClipboard();
             } catch (_) {
                 urlEl.value = window.location.href;
             }
         }
-
-        // Cài đặt thư viện Clipboard.js
-        function initClipboard() {
-            var clipboard = new ClipboardJS('.copy-btn');
-            clipboard.on('success', function(e) {
-                alert('Đã sao chép!');
-                e.clearSelection();
-            });
-            clipboard.on('error', function(e) {
-                alert('Lỗi sao chép, vui lòng thử lại!');
-            });
-        }
-
-        // Nút Copy Link tự động tìm input
-        new ClipboardJS('.btn-secondary', {
-            text: function() {
-                return document.getElementById('shareUrl').value;
-            }
-        }).on('success', function() {
-            alert('Đã copy link!');
-        });
     </script>
 </body>
 </html>

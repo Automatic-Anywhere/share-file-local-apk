@@ -2,6 +2,8 @@ package com.yourname.fileshare;
 
 import android.annotation.SuppressLint;
 import android.app.DownloadManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -12,6 +14,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -82,6 +85,22 @@ public class MainActivity extends AppCompatActivity {
     private String currentConnectedUrl = "";
     private Handler connectionCheckHandler = new Handler(Looper.getMainLooper());
     private Runnable connectionCheckRunnable;
+
+    // CẦU NỐI JAVASCRIPT ĐỂ COPY
+    public class WebAppInterface {
+        Context mContext;
+        WebAppInterface(Context c) { mContext = c; }
+
+        @JavascriptInterface
+        public void copyToClipboard(String text) {
+            ClipboardManager clipboard = (ClipboardManager) mContext.getSystemService(Context.CLIPBOARD_SERVICE);
+            ClipData clip = ClipData.newPlainText("Copied Text", text);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(clip);
+                runOnUiThread(() -> Toast.makeText(mContext, "Đã copy!", Toast.LENGTH_SHORT).show());
+            }
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -273,8 +292,8 @@ public class MainActivity extends AppCompatActivity {
         Button btnCopyIp = new Button(this);
         btnCopyIp.setText("Copy");
         btnCopyIp.setOnClickListener(v -> {
-            android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            android.content.ClipData clip = android.content.ClipData.newPlainText("IP", inputIp.getText().toString());
+            ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            ClipData clip = ClipData.newPlainText("IP", inputIp.getText().toString());
             if (clipboard != null) {
                 clipboard.setPrimaryClip(clip);
                 Toast.makeText(this, "Đã copy IP!", Toast.LENGTH_SHORT).show();
@@ -363,7 +382,6 @@ public class MainActivity extends AppCompatActivity {
         currentConnectedUrl = url;
         btnBackToolbar.setText("⬅️ Rời Server");
         
-        // CẬP NHẬT TÊN SERVER LÊN THANH TIÊU ĐỀ
         if (serverName != null && !serverName.isEmpty()) {
             tvTitle.setText(serverName);
         } else {
@@ -415,6 +433,9 @@ public class MainActivity extends AppCompatActivity {
         WebSettings webSettings = webView.getSettings();
         webSettings.setJavaScriptEnabled(true);
         webSettings.setDomStorageEnabled(true);
+        
+        // ĐĂNG KÝ CẦU NỐI JAVASCRIPT
+        webView.addJavascriptInterface(new WebAppInterface(this), "AndroidApp");
         
         webView.setWebViewClient(new WebViewClient() {
             @Override

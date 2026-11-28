@@ -136,33 +136,40 @@
             event.currentTarget.classList.add('active');
         }
 
-        // ==================== HÀM COPY DÙNG CHUNG ====================
+        // ==================== HÀM COPY ====================
         function copyTextToClipboard(text) {
-            // Ưu tiên gọi cầu nối Java Android (hoạt động 100% trên App)
+            // 1. Thử gọi cầu nối Java (Dành riêng cho App APK)
             if (window.AndroidApp && window.AndroidApp.copyToClipboard) {
                 window.AndroidApp.copyToClipboard(text);
+                return;
+            }
+            // 2. Fallback cho trình duyệt web
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).then(() => alert('Đã sao chép!')).catch(() => fallbackCopy(text));
             } else {
-                // Nếu chạy trên máy tính không qua App
-                if (navigator.clipboard && window.isSecureContext) {
-                    navigator.clipboard.writeText(text).then(() => alert('Đã sao chép!')).catch(() => alert('Lỗi sao chép!'));
-                } else {
-                    var textArea = document.createElement("textarea");
-                    textArea.value = text;
-                    textArea.style.position = "fixed";
-                    document.body.appendChild(textArea);
-                    textArea.focus();
-                    textArea.select();
-                    try {
-                        document.execCommand('copy');
-                        alert('Đã sao chép!');
-                    } catch (err) {
-                        alert('Lỗi sao chép!');
-                    }
-                    document.body.removeChild(textArea);
-                }
+                fallbackCopy(text);
             }
         }
+        
+        function fallbackCopy(text) {
+            var textArea = document.createElement("textarea");
+            textArea.value = text;
+            textArea.style.position = "fixed";
+            textArea.style.opacity = "0";
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+            try {
+                var successful = document.execCommand('copy');
+                if (successful) alert('Đã sao chép!');
+                else alert('Không thể sao chép!');
+            } catch (err) {
+                alert('Lỗi sao chép!');
+            }
+            document.body.removeChild(textArea);
+        }
 
+        // ==================== INIT ====================
         window.addEventListener('DOMContentLoaded', async () => {
             await detectClient();
             fetchNotesFromServer();
@@ -188,6 +195,7 @@
             }
         }
 
+        // ==================== FILE ====================
         async function handleUploadClick() {
             if (isLocalClient) await pickFilesOnServer();
             else document.getElementById('fileInput').click();
@@ -316,6 +324,7 @@
             } catch (err) { alert('Lỗi khi xoá file!'); }
         }
 
+        // ==================== NOTES ====================
         let notesList = [];
         let currentEditIndex = -1;
         let isTyping = false;
@@ -373,6 +382,7 @@
             renderNotes();
         }
 
+        // SỬ DỤNG HÀM COPY CHUNG
         function copyNote(index) {
             copyTextToClipboard(notesList[index]);
         }
@@ -419,6 +429,7 @@
             await syncNotesToServer();
         }
 
+        // ==================== SHARE ====================
         async function loadShareInfo() {
             const urlEl = document.getElementById('shareUrl');
             urlEl.value = 'Đang lấy IP...';
@@ -434,6 +445,7 @@
             }
         }
 
+        // SỬ DỤNG HÀM COPY CHUNG
         function copyLink() {
             copyTextToClipboard(document.getElementById('shareUrl').value);
         }

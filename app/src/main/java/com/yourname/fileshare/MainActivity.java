@@ -434,7 +434,6 @@ public class MainActivity extends AppCompatActivity {
         webSettings.setJavaScriptEnabled(true);
         webSettings.setDomStorageEnabled(true);
         
-        // CẤU HÌNH ĐỂ CẦU NỐI JAVASCRIPT HOẠT ĐỘNG
         webSettings.setAllowFileAccessFromFileURLs(true);
         webSettings.setAllowUniversalAccessFromFileURLs(true);
 
@@ -442,6 +441,22 @@ public class MainActivity extends AppCompatActivity {
         webView.addJavascriptInterface(new WebAppInterface(this), "AndroidApp");
         
         webView.setWebViewClient(new WebViewClient() {
+            // TỰ ĐỘNG CHÈN HÀM COPY VÀO MỌI TRANG WEB
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                String js = "javascript:(function() {" +
+                        "   if (!window.copyTextToClipboard) {" +
+                        "       window.copyTextToClipboard = function(text) {" +
+                        "           if (window.AndroidApp && window.AndroidApp.copyToClipboard) {" +
+                        "               window.AndroidApp.copyToClipboard(text);" +
+                        "           }" +
+                        "       };" +
+                        "   }" +
+                        "})()";
+                view.evaluateJavascript(js, null);
+            }
+
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 super.onReceivedError(view, request, error);

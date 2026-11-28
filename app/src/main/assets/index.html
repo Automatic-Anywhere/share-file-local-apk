@@ -138,41 +138,29 @@
 
         // ==================== HÀM COPY DÙNG CHUNG ====================
         function copyTextToClipboard(text) {
-            // Thử dùng Clipboard API trước (chỉ chạy trên HTTPS hoặc localhost)
-            if (navigator.clipboard && window.isSecureContext) {
-                navigator.clipboard.writeText(text).then(() => {
-                    alert('Đã sao chép!');
-                }).catch(() => {
-                    fallbackCopy(text);
-                });
+            // Ưu tiên gọi cầu nối Java Android (hoạt động 100% trên App)
+            if (window.AndroidApp && window.AndroidApp.copyToClipboard) {
+                window.AndroidApp.copyToClipboard(text);
             } else {
-                fallbackCopy(text);
+                // Nếu chạy trên máy tính không qua App
+                if (navigator.clipboard && window.isSecureContext) {
+                    navigator.clipboard.writeText(text).then(() => alert('Đã sao chép!')).catch(() => alert('Lỗi sao chép!'));
+                } else {
+                    var textArea = document.createElement("textarea");
+                    textArea.value = text;
+                    textArea.style.position = "fixed";
+                    document.body.appendChild(textArea);
+                    textArea.focus();
+                    textArea.select();
+                    try {
+                        document.execCommand('copy');
+                        alert('Đã sao chép!');
+                    } catch (err) {
+                        alert('Lỗi sao chép!');
+                    }
+                    document.body.removeChild(textArea);
+                }
             }
-        }
-        
-        function fallbackCopy(text) {
-            // Tạo thẻ textarea ẩn
-            var textArea = document.createElement("textarea");
-            textArea.value = text;
-            // Đặt nó ra ngoài màn hình để không bị nhìn thấy
-            textArea.style.top = "0";
-            textArea.style.left = "0";
-            textArea.style.position = "fixed";
-            textArea.style.opacity = "0";
-            
-            document.body.appendChild(textArea);
-            textArea.focus();
-            textArea.select();
-            
-            try {
-                var successful = document.execCommand('copy');
-                if (successful) alert('Đã sao chép!');
-                else alert('Không thể sao chép!');
-            } catch (err) {
-                alert('Lỗi sao chép!');
-            }
-            
-            document.body.removeChild(textArea);
         }
 
         window.addEventListener('DOMContentLoaded', async () => {

@@ -206,9 +206,9 @@
             }
         }
 
-        // HÀM NHẬN FILE TỪ JAVA TRẢ VỀ VÀ TỰ ĐỘNG UPLOAD LÊN SERVER
-        window.onFilePickedNative = function(fileName) {
-            showToast('⏳ Bắt đầu tải file lên...');
+        // HÀM NHẬN ĐƯỜNG DẪN FILE TỪ JAVA VÀ UPLOAD LÊN SERVER
+        window.onFilePickedNative = function(filePath, fileName) {
+            showToast('⏳ Đang gửi file lên Server...');
             
             const progressBox = document.getElementById('progressBox');
             const progressBar = document.getElementById('progressBar');
@@ -223,28 +223,44 @@
             progressBar.style.background = '#2196F3';
             btnCancel.style.display = 'block'; 
 
-            // Tạo FormData rỗng, vì file đã nằm trên Server (được Java copy vào)
-            // Nhưng chúng ta cần gọi API để nó nhận diện file mới. 
-            // Vì vậy mình dùng một trick nhỏ: Gọi fetch upload với một cờ hiệu (fileName)
-            // (Code Java trong FileShareServer đã được hỗ trợ nhận file trực tiếp từ thư mục)
+            // Gửi đường dẫn file lên server qua API
+            currentXHR = new XMLHttpRequest();
+            // Dùng POST để gửi đường dẫn
+            currentXHR.open('POST', '/api/upload_path', true);
+            currentXHR.setRequestHeader("Content-Type", "application/json");
+
+            currentXHR.onload = function() {
+                if (currentXHR.status === 200) {
+                    progressBar.style.width = '100%';
+                    progressPercent.textContent = 'Hoàn tất!';
+                    progressBar.style.background = '#4CAF50';
+                    btnCancel.style.display = 'none';
+                    showToast('✅ Upload thành công!');
+                    loadFileList();
+                    setTimeout(() => { progressBox.style.display = 'none'; }, 1500);
+                } else {
+                    showToast('❌ Lỗi upload!');
+                    progressBox.style.display = 'none';
+                }
+                currentXHR = null;
+            };
+
+            currentXHR.onerror = function() {
+                showToast('❌ Lỗi kết nối mạng!');
+                progressBox.style.display = 'none';
+                currentXHR = null;
+            };
+
+            // Gửi dữ liệu JSON chứa filePath và fileName
+            currentXHR.send(JSON.stringify({ path: filePath, name: fileName }));
             
-            // Do Java đã copy file vào thư mục app rồi, ta chỉ cần gọi 1 API để nó reload lại danh sách
-            // Thực chất file đã ở trên máy, ta chỉ cần fetch để nó báo "uploaded"
-            // Để làm thanh tiến trình chạy, ta sẽ giả lập một chút.
-            
-            // Vì đây là App Native, việc copy file Java đã làm xong, ta chỉ cần chờ 1 chút để load lại danh sách
-            setTimeout(async () => {
-                progressBar.style.width = '100%';
-                progressPercent.textContent = 'Hoàn tất!';
-                progressBar.style.background = '#4CAF50';
-                btnCancel.style.display = 'none';
-                showToast('✅ Upload thành công!');
-                
-                // Load lại danh sách file từ server
-                await loadFileList();
-                
-                setTimeout(() => { progressBox.style.display = 'none'; }, 1500);
-            }, 1000); // Đợi 1 giây cho mượt
+            // Vì gửi qua JSON không có progress (do nhẹ), nên ta giả lập progress
+            setTimeout(() => {
+                if (currentXHR) {
+                    progressBar.style.width = '50%';
+                    progressPercent.textContent = '50%';
+                }
+            }, 200);
         };
 
         document.getElementById('fileInput').addEventListener('change', function (e) {

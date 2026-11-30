@@ -4,7 +4,6 @@ import android.annotation.SuppressLint;
 import android.app.DownloadManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -519,18 +518,13 @@ public class MainActivity extends AppCompatActivity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == FILE_CHOOSER_REQUEST) {
             if (resultCode == RESULT_OK && data != null) {
-                // Lấy đường dẫn thực tế của file
+                // Lấy URI thay vì đường dẫn tuyệt đối
                 Uri uri = data.getData();
                 if (uri != null) {
-                    String filePath = getFilePathFromUri(uri);
                     String fileName = getFileName(uri);
-                    if (filePath != null) {
-                        // Gửi đường dẫn sang Javascript để upload
-                        String js = "window.onFilePickedNative('" + filePath.replace("'", "\\'") + "', '" + fileName.replace("'", "\\'") + "');";
-                        webView.evaluateJavascript(js, null);
-                    } else {
-                        Toast.makeText(this, "Không lấy được đường dẫn file", Toast.LENGTH_SHORT).show();
-                    }
+                    // Gửi URI sang Javascript để upload
+                    String js = "window.onFilePickedNative('" + uri.toString().replace("'", "\\'") + "', '" + fileName.replace("'", "\\'") + "');";
+                    webView.evaluateJavascript(js, null);
                 }
             }
             return;
@@ -548,21 +542,6 @@ public class MainActivity extends AppCompatActivity {
         }
         
         super.onActivityResult(requestCode, resultCode, data);
-    }
-
-    private String getFilePathFromUri(Uri uri) {
-        if ("content".equalsIgnoreCase(uri.getScheme())) {
-            String[] projection = { "_data" };
-            try (Cursor cursor = getContentResolver().query(uri, projection, null, null, null)) {
-                if (cursor != null && cursor.moveToFirst()) {
-                    int column_index = cursor.getColumnIndexOrThrow("_data");
-                    return cursor.getString(column_index);
-                }
-            } catch (Exception e) { e.printStackTrace(); }
-        } else if ("file".equalsIgnoreCase(uri.getScheme())) {
-            return uri.getPath();
-        }
-        return null;
     }
 
     private String getFileName(Uri uri) {

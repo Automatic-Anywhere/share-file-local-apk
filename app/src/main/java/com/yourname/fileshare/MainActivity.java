@@ -516,43 +516,19 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-
-if (requestCode == FILE_CHOOSER_REQUEST) {
-
-    if (resultCode == RESULT_OK && data != null) {
-
-        if (data.getClipData() != null) {
-
-            int count = data.getClipData().getItemCount();
-
-            for (int i = 0; i < count; i++) {
-                Uri uri = data.getClipData().getItemAt(i).getUri();
-
+        if (requestCode == FILE_CHOOSER_REQUEST) {
+            if (resultCode == RESULT_OK && data != null) {
+                // Lấy URI thay vì đường dẫn tuyệt đối
+                Uri uri = data.getData();
                 if (uri != null) {
-                    NativeFileUploader.upload(
-                            MainActivity.this,
-                            webView,
-                            uri
-                    );
+                    String fileName = getFileName(uri);
+                    // Gửi URI sang Javascript để upload
+                    String js = "window.onFilePickedNative('" + uri.toString().replace("'", "\\'") + "', '" + fileName.replace("'", "\\'") + "');";
+                    webView.evaluateJavascript(js, null);
                 }
             }
-
-        } else if (data.getData() != null) {
-
-            Uri uri = data.getData();
-
-            NativeFileUploader.upload(
-                    MainActivity.this,
-                    webView,
-                    uri
-            );
+            return;
         }
-
-    }
-
-    return;
-}
-
 
         IntentResult result = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
         if (result != null) {

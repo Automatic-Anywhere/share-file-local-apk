@@ -6,6 +6,7 @@ import fi.iki.elonen.NanoHTTPD;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -43,10 +44,8 @@ public class FileShareServer extends NanoHTTPD {
                 return serveAsset("index.html", MIME_HTML);
             }
             
-            // CHUYỂN HƯỚNG TẢI APK SANG GITHUB RELEASES
             if (Method.GET.equals(method) && "/download-apk".equals(uri)) {
                 Response r = newFixedLengthResponse(Response.Status.REDIRECT, MIME_HTML, "");
-                // LƯU Ý: Thay đổi "Automatic-Anywhere/share-file-local-apk" thành tài khoản/repo của bạn
                 r.addHeader("Location", "https://github.com/Automatic-Anywhere/share-file-local-apk/releases/latest/download/app-debug.apk");
                 return r;
             }
@@ -147,19 +146,25 @@ public class FileShareServer extends NanoHTTPD {
     }
 
     private Response downloadFile(String urlPath) {
+        // urlPath có dạng "0/ten-file.apk", ta chỉ lấy số "0"
         String idxStr = urlPath.contains("/") ? urlPath.split("/")[0] : urlPath;
         int idx = -1;
         try { idx = Integer.parseInt(idxStr); } catch (Exception e) {}
         
         List<File> files = fileStore.list();
-        if (idx < 0 || idx >= files.size()) return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found");
+        if (idx < 0 || idx >= files.size()) {
+            return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found");
+        }
 
         File file = files.get(idx);
         try {
             FileInputStream fis = new FileInputStream(file);
             Response r = newChunkedResponse(Response.Status.OK, "application/octet-stream", fis);
+            
+            // Thêm Header chuẩn để Android nhận diện được tên file
             r.addHeader("Content-Disposition", "attachment; filename=\"" + file.getName() + "\"");
             r.addHeader("Content-Length", String.valueOf(file.length()));
+            r.addHeader("Cache-Control", "no-cache");
             return r;
         } catch (Exception e) {
             return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found");

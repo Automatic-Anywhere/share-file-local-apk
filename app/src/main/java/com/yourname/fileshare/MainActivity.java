@@ -7,11 +7,13 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.OpenableColumns;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -44,7 +46,10 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
@@ -87,9 +92,11 @@ public class MainActivity extends AppCompatActivity {
     private Handler connectionCheckHandler = new Handler(Looper.getMainLooper());
     private Runnable connectionCheckRunnable;
 
+    // CẦU NỐI ĐỂ NHẬN FILE TỪ JS
     public class WebAppInterface {
         Context mContext;
         WebAppInterface(Context c) { mContext = c; }
+
         @JavascriptInterface
         public void copyToClipboard(String text) {
             ClipboardManager clipboard = (ClipboardManager) mContext.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -98,6 +105,16 @@ public class MainActivity extends AppCompatActivity {
                 clipboard.setPrimaryClip(clip);
                 runOnUiThread(() -> Toast.makeText(mContext, "Đã copy!", Toast.LENGTH_SHORT).show());
             }
+        }
+
+        @JavascriptInterface
+        public void openFilePicker() {
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                intent.setType("*/*");
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                startActivityForResult(Intent.createChooser(intent, "Chọn File"), FILE_CHOOSER_REQUEST);
+            });
         }
     }
 
@@ -157,6 +174,7 @@ public class MainActivity extends AppCompatActivity {
 
                 Boolean isOnline = onlineStatus.get(item.url);
                 boolean isActuallyOnline = (isOnline != null && isOnline);
+
                 viewStatus.setBackgroundResource(isActuallyOnline ? R.drawable.circle_green : R.drawable.circle_red);
                 
                 convertView.setOnClickListener(v -> {
@@ -449,20 +467,12 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
+        // Chặn hộp thoại file của WebView, thay bằng xử lý của Java
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
-                MainActivity.this.filePathCallback = filePathCallback;
-                Intent intent = fileChooserParams.createIntent();
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                try { 
-                    startActivityForResult(Intent.createChooser(intent, "Chọn File"), FILE_CHOOSER_REQUEST); 
-                } 
-                catch (Exception e) { 
-                    MainActivity.this.filePathCallback = null; 
-                    return false; 
-                }
-                return true;
+                // Bỏ qua mặc định, giao diện sẽ gọi AndroidApp.openFilePicker()
+                return true; 
             }
         });
 
@@ -503,19 +513,26 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == FILE_CHOOSER_REQUEST) {
-            if (filePathCallback != null) {
-                Uri[] results = null;
-                if (resultCode == RESULT_OK) {
-                    if (data != null && data.getClipData() != null) {
-                        ClipData clipData = data.getClipData();
-                        results = new Uri[clipData.getItemCount()];
-                        for (int i = 0; i < clipData.getItemCount(); i++) results[i] = clipData.getItemAt(i).getUri();
-                    } else if (data != null && data.getDataString() != null) {
-                        results = new Uri[]{Uri.parse(data.getDataString())};
+            if (resultCode == RESULT_OK && data != null) {
+                // Copy file vào thư mục riêng của App (tránh tràn RAM)
+                Uri uri = data.getData();
+                if (uri != null) {
+                    String fileName = getFileName(uri);
+                    try {
+                        File dest = new File(getFilesDir(), fileName);
+                        try (InputStream in = getContentResolver().openInputStream(uri);
+                             FileOutputStream out = new FileOutputStream(dest)) {
+                            byte[] buf = new byte[8192];
+                            int n;
+                            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                        }
+                        // Báo lại cho giao diện Web biết file đã sẵn sàng
+                        String js = "onFilePickedNative('" + fileName.replace("'", "\\'") + "');";
+                        webView.evaluateJavascript(js, null);
+                    } catch (IOException e) {
+                        Toast.makeText(this, "Lỗi copy file", Toast.LENGTH_SHORT).show();
                     }
                 }
-                filePathCallback.onReceiveValue(results);
-                filePathCallback = null;
             }
             return;
         }
@@ -532,6 +549,24 @@ public class MainActivity extends AppCompatActivity {
         }
         
         super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    private String getFileName(Uri uri) {
+        String result = null;
+        if (uri.getScheme().equals("content")) {
+            try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    if (nameIndex != -1) result = cursor.getString(nameIndex);
+                }
+            }
+        }
+        if (result == null) {
+            result = uri.getPath();
+            int cut = result.lastIndexOf('/');
+            if (cut != -1) result = result.substring(cut + 1);
+        }
+        return result;
     }
 
     @Override

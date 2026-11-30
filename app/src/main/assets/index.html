@@ -206,6 +206,7 @@
             }
         }
 
+        // HÀM NHẬN BASE64 TỪ JAVA VÀ UPLOAD LÊN SERVER
         window.onFilePickedNative = function(base64Data, fileName) {
             showToast('⏳ Đang xử lý file...');
             
@@ -365,94 +366,12 @@
                             <span class="file-size">${(f.size/1024).toFixed(1)} KB ${f.origin==='remote' ? '<span style="color:#ff9800;font-size:10px;">(từ ĐT)</span>' : ''}</span>
                         </div>
                         <div class="file-actions">
-                            <button onclick="downloadFile(${f.idx}, '${f.url}', '${escapeHtml(f.name)}')" title="Tải xuống" style="font-size:20px;">⬇️</button>
+                            <a href="${f.url}" download="${f.name}" title="Tải xuống" style="font-size:20px; text-decoration:none;">⬇️</a>
                             <button onclick="deleteFile('${f.name}')" title="Xoá file">🗑️</button>
                         </div>
                     </div>
                 `).join('');
             } catch (err) {}
-        }
-
-        async function downloadFile(idx, url, filename) {
-            const progressBox = document.getElementById('progressBox');
-            const progressBar = document.getElementById('progressBar');
-            const progressFileName = document.getElementById('progressFileName');
-            const progressPercent = document.getElementById('progressPercent');
-            const btnCancel = document.getElementById('btnCancelProgress');
-
-            progressBox.style.display = 'block';
-            progressFileName.textContent = filename;
-            progressPercent.textContent = '0%';
-            progressBar.style.width = '0%';
-            progressBar.style.background = '#2196F3';
-            btnCancel.style.display = 'block'; 
-
-            if (isLocalClient) {
-                // Tải tự động vào thư mục Downloads (Python App)
-                try {
-                    const res = await fetch('/api/save-to-pc', {
-                        method: 'POST',
-                        body: JSON.stringify({ idx: idx })
-                    });
-                    const data = await res.json();
-                    if (data.ok) {
-                        progressBar.style.width = '100%';
-                        progressPercent.textContent = 'Hoàn tất!';
-                        progressBar.style.background = '#4CAF50';
-                        btnCancel.style.display = 'none';
-                        showToast('✅ Đã lưu file vào thư mục Downloads!');
-                        setTimeout(() => { progressBox.style.display = 'none'; }, 1500);
-                        return;
-                    }
-                } catch (e) {}
-            }
-
-            // Tải xuống trình duyệt (Điện thoại)
-            isAborted = false;
-            currentXHR = new XMLHttpRequest();
-            currentXHR.open('GET', url, true);
-            currentXHR.responseType = 'blob';
-
-            currentXHR.onprogress = function(event) {
-                if (event.lengthComputable) {
-                    const percent = Math.round((event.loaded / event.total) * 100);
-                    progressBar.style.width = percent + '%';
-                    progressPercent.textContent = percent + '%';
-                }
-            };
-
-            currentXHR.onload = function() {
-                if (isAborted) return;
-                if (this.status === 200) {
-                    progressBar.style.width = '100%';
-                    progressPercent.textContent = 'Hoàn tất!';
-                    progressBar.style.background = '#4CAF50';
-                    btnCancel.style.display = 'none';
-
-                    const blob = new Blob([this.response]);
-                    const link = document.createElement('a');
-                    link.href = window.URL.createObjectURL(blob);
-                    link.download = filename;
-                    document.body.appendChild(link);
-                    link.click();
-                    document.body.removeChild(link);
-                    showToast('✅ Đã tải xuống thành công!');
-                    setTimeout(() => { progressBox.style.display = 'none'; }, 1500);
-                } else {
-                    showToast('❌ Lỗi tải file!');
-                    progressBox.style.display = 'none';
-                }
-                currentXHR = null;
-            };
-
-            currentXHR.onerror = function() {
-                if (isAborted) return;
-                showToast('❌ Lỗi kết nối!');
-                progressBox.style.display = 'none';
-                currentXHR = null;
-            };
-
-            currentXHR.send();
         }
 
         async function deleteFile(name) {

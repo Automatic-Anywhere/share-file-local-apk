@@ -14,6 +14,7 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
+import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -46,8 +47,10 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
@@ -518,13 +521,31 @@ public class MainActivity extends AppCompatActivity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == FILE_CHOOSER_REQUEST) {
             if (resultCode == RESULT_OK && data != null) {
-                // Lấy URI thay vì đường dẫn tuyệt đối
                 Uri uri = data.getData();
                 if (uri != null) {
                     String fileName = getFileName(uri);
-                    // Gửi URI sang Javascript để upload
-                    String js = "window.onFilePickedNative('" + uri.toString().replace("'", "\\'") + "', '" + fileName.replace("'", "\\'") + "');";
-                    webView.evaluateJavascript(js, null);
+                    // Đọc file và chuyển sang Base64 để gửi cho JS
+                    new Thread(() -> {
+                        try {
+                            InputStream inputStream = getContentResolver().openInputStream(uri);
+                            ByteArrayOutputStream byteBuffer = new ByteArrayOutputStream();
+                            byte[] buffer = new byte[1024];
+                            int len;
+                            while ((len = inputStream.read(buffer)) != -1) {
+                                byteBuffer.write(buffer, 0, len);
+                            }
+                            byte[] bytes = byteBuffer.toByteArray();
+                            String base64Data = Base64.encodeToString(bytes, Base64.DEFAULT);
+
+                            runOnUiThread(() -> {
+                                // Gửi Base64 sang JS để gửi lên Server
+                                String js = "window.onFilePickedNative('" + base64Data.replace("\n", "") + "', '" + fileName.replace("'", "\\'") + "');";
+                                webView.evaluateJavascript(js, null);
+                            });
+                        } catch (Exception e) {
+                            runOnUiThread(() -> Toast.makeText(MainActivity.this, "Lỗi đọc file", Toast.LENGTH_SHORT).show());
+                        }
+                    }).start();
                 }
             }
             return;

@@ -4,6 +4,8 @@ import android.content.Context;
 
 import fi.iki.elonen.NanoHTTPD;
 
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
@@ -71,6 +73,12 @@ public class FileShareServer extends NanoHTTPD {
             if (Method.POST.equals(method) && "/api/upload".equals(uri)) {
                 return handleUpload(session);
             }
+            
+            // --- API NHẬN ĐƯỜNG DẪN FILE TỪ APP ---
+            if (Method.POST.equals(method) && "/api/upload_path".equals(uri)) {
+                return handleUploadPath(session);
+            }
+
             if (Method.POST.equals(method) && "/api/remove-file".equals(uri)) {
                 return handleRemove(session);
             }
@@ -146,7 +154,6 @@ public class FileShareServer extends NanoHTTPD {
     }
 
     private Response downloadFile(String urlPath) {
-        // urlPath có dạng "0/ten-file.apk", ta chỉ lấy số "0"
         String idxStr = urlPath.contains("/") ? urlPath.split("/")[0] : urlPath;
         int idx = -1;
         try { idx = Integer.parseInt(idxStr); } catch (Exception e) {}
@@ -160,8 +167,6 @@ public class FileShareServer extends NanoHTTPD {
         try {
             FileInputStream fis = new FileInputStream(file);
             Response r = newChunkedResponse(Response.Status.OK, "application/octet-stream", fis);
-            
-            // Thêm Header chuẩn để Android nhận diện được tên file
             r.addHeader("Content-Disposition", "attachment; filename=\"" + file.getName() + "\"");
             r.addHeader("Content-Length", String.valueOf(file.length()));
             r.addHeader("Cache-Control", "no-cache");
@@ -190,6 +195,34 @@ public class FileShareServer extends NanoHTTPD {
             }
             return jsonResponse("{\"ok\":false}");
         } catch (Exception e) {
+            return jsonResponse("{\"ok\":false}");
+        }
+    }
+
+    // XỬ LÝ NHẬN ĐƯỜNG DẪN FILE TỪ APP
+    private Response handleUploadPath(IHTTPSession session) {
+        try {
+            Map<String, String> body = new HashMap<>();
+            session.parseBody(body);
+            String jsonStr = body.get("postData");
+            JSONObject json = new JSONObject(jsonStr);
+            String filePath = json.getString("path");
+            String fileName = json.getString("name");
+            
+            File sourceFile = new File(filePath);
+            if (sourceFile.exists()) {
+                File dest = fileStore.newFile(fileName);
+                // Copy file từ đường dẫn gốc sang thư mục của Server
+                try (InputStream in = new FileInputStream(sourceFile); OutputStream out = new FileOutputStream(dest)) {
+                    byte[] buf = new byte[8192]; int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                fileStore.add(dest);
+                return jsonResponse("{\"ok\":true}");
+            }
+            return jsonResponse("{\"ok\":false, \"error\":\"File not found\"}");
+        } catch (Exception e) {
+            e.printStackTrace();
             return jsonResponse("{\"ok\":false}");
         }
     }

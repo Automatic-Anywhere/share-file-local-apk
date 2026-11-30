@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.DownloadManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -47,9 +48,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
@@ -92,11 +91,9 @@ public class MainActivity extends AppCompatActivity {
     private Handler connectionCheckHandler = new Handler(Looper.getMainLooper());
     private Runnable connectionCheckRunnable;
 
-    // CẦU NỐI ĐỂ NHẬN FILE TỪ JS
     public class WebAppInterface {
         Context mContext;
         WebAppInterface(Context c) { mContext = c; }
-
         @JavascriptInterface
         public void copyToClipboard(String text) {
             ClipboardManager clipboard = (ClipboardManager) mContext.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -467,12 +464,20 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // Chặn hộp thoại file của WebView, thay bằng xử lý của Java
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
-                // Bỏ qua mặc định, giao diện sẽ gọi AndroidApp.openFilePicker()
-                return true; 
+                MainActivity.this.filePathCallback = filePathCallback;
+                Intent intent = fileChooserParams.createIntent();
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                try { 
+                    startActivityForResult(Intent.createChooser(intent, "Chọn File"), FILE_CHOOSER_REQUEST); 
+                } 
+                catch (Exception e) { 
+                    MainActivity.this.filePathCallback = null; 
+                    return false; 
+                }
+                return true;
             }
         });
 
@@ -514,23 +519,17 @@ public class MainActivity extends AppCompatActivity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == FILE_CHOOSER_REQUEST) {
             if (resultCode == RESULT_OK && data != null) {
-                // Copy file vào thư mục riêng của App (tránh tràn RAM)
+                // Lấy đường dẫn thực tế của file
                 Uri uri = data.getData();
                 if (uri != null) {
+                    String filePath = getFilePathFromUri(uri);
                     String fileName = getFileName(uri);
-                    try {
-                        File dest = new File(getFilesDir(), fileName);
-                        try (InputStream in = getContentResolver().openInputStream(uri);
-                             FileOutputStream out = new FileOutputStream(dest)) {
-                            byte[] buf = new byte[8192];
-                            int n;
-                            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                        }
-                        // Báo lại cho giao diện Web biết file đã sẵn sàng
-                        String js = "onFilePickedNative('" + fileName.replace("'", "\\'") + "');";
+                    if (filePath != null) {
+                        // Gửi đường dẫn sang Javascript để upload
+                        String js = "window.onFilePickedNative('" + filePath.replace("'", "\\'") + "', '" + fileName.replace("'", "\\'") + "');";
                         webView.evaluateJavascript(js, null);
-                    } catch (IOException e) {
-                        Toast.makeText(this, "Lỗi copy file", Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, "Không lấy được đường dẫn file", Toast.LENGTH_SHORT).show();
                     }
                 }
             }
@@ -549,6 +548,21 @@ public class MainActivity extends AppCompatActivity {
         }
         
         super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    private String getFilePathFromUri(Uri uri) {
+        if ("content".equalsIgnoreCase(uri.getScheme())) {
+            String[] projection = { "_data" };
+            try (Cursor cursor = getContentResolver().query(uri, projection, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int column_index = cursor.getColumnIndexOrThrow("_data");
+                    return cursor.getString(column_index);
+                }
+            } catch (Exception e) { e.printStackTrace(); }
+        } else if ("file".equalsIgnoreCase(uri.getScheme())) {
+            return uri.getPath();
+        }
+        return null;
     }
 
     private String getFileName(Uri uri) {

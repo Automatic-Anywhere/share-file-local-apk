@@ -206,8 +206,8 @@
             }
         }
 
-        // HÀM NHẬN ĐƯỜNG DẪN FILE TỪ JAVA VÀ UPLOAD LÊN SERVER
-        window.onFilePickedNative = function(filePath, fileName) {
+        // HÀM NHẬN URI FILE TỪ JAVA VÀ GỬI LÊN SERVER
+        window.onFilePickedNative = function(fileUri, fileName) {
             showToast('⏳ Đang gửi file lên Server...');
             
             const progressBox = document.getElementById('progressBox');
@@ -223,10 +223,9 @@
             progressBar.style.background = '#2196F3';
             btnCancel.style.display = 'block'; 
 
-            // Gửi đường dẫn file lên server qua API
+            // Gửi URI lên server
             currentXHR = new XMLHttpRequest();
-            // Dùng POST để gửi đường dẫn
-            currentXHR.open('POST', '/api/upload_path', true);
+            currentXHR.open('POST', '/api/upload_uri', true);
             currentXHR.setRequestHeader("Content-Type", "application/json");
 
             currentXHR.onload = function() {
@@ -251,10 +250,10 @@
                 currentXHR = null;
             };
 
-            // Gửi dữ liệu JSON chứa filePath và fileName
-            currentXHR.send(JSON.stringify({ path: filePath, name: fileName }));
+            // Gửi dữ liệu JSON chứa URI và fileName
+            currentXHR.send(JSON.stringify({ uri: fileUri, name: fileName }));
             
-            // Vì gửi qua JSON không có progress (do nhẹ), nên ta giả lập progress
+            // Giả lập thanh tiến trình chạy
             setTimeout(() => {
                 if (currentXHR) {
                     progressBar.style.width = '50%';

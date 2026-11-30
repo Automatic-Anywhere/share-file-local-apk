@@ -87,11 +87,9 @@ public class MainActivity extends AppCompatActivity {
     private Handler connectionCheckHandler = new Handler(Looper.getMainLooper());
     private Runnable connectionCheckRunnable;
 
-    // --- CẦU NỐI COPY TỪ JS ---
     public class WebAppInterface {
         Context mContext;
         WebAppInterface(Context c) { mContext = c; }
-
         @JavascriptInterface
         public void copyToClipboard(String text) {
             ClipboardManager clipboard = (ClipboardManager) mContext.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -159,7 +157,6 @@ public class MainActivity extends AppCompatActivity {
 
                 Boolean isOnline = onlineStatus.get(item.url);
                 boolean isActuallyOnline = (isOnline != null && isOnline);
-
                 viewStatus.setBackgroundResource(isActuallyOnline ? R.drawable.circle_green : R.drawable.circle_red);
                 
                 convertView.setOnClickListener(v -> {
@@ -323,7 +320,6 @@ public class MainActivity extends AppCompatActivity {
         isClientMode = false;
         currentConnectedUrl = "";
         connectionCheckHandler.removeCallbacks(connectionCheckRunnable);
-        
         webView.loadUrl("about:blank");
         webLayout.setVisibility(View.GONE);
         clientLayout.setVisibility(View.VISIBLE);
@@ -434,16 +430,12 @@ public class MainActivity extends AppCompatActivity {
         WebSettings webSettings = webView.getSettings();
         webSettings.setJavaScriptEnabled(true);
         webSettings.setDomStorageEnabled(true);
-        
-        // Bật cờ cho phép giao tiếp Javascript
         webSettings.setAllowFileAccessFromFileURLs(true);
         webSettings.setAllowUniversalAccessFromFileURLs(true);
 
-        // CẤU HÌNH COOKIE CHO DOWNLOAD
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
 
-        // ĐĂNG KÝ CẦU NỐI JAVASCRIPT
         webView.addJavascriptInterface(new WebAppInterface(this), "AndroidApp");
         
         webView.setWebViewClient(new WebViewClient() {
@@ -462,7 +454,6 @@ public class MainActivity extends AppCompatActivity {
             public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
                 MainActivity.this.filePathCallback = filePathCallback;
                 Intent intent = fileChooserParams.createIntent();
-                // Cho phép chọn nhiều file
                 intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 try { 
                     startActivityForResult(Intent.createChooser(intent, "Chọn File"), FILE_CHOOSER_REQUEST); 
@@ -481,22 +472,18 @@ public class MainActivity extends AppCompatActivity {
                 request.setMimeType(mimeType);
                 request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                 
-                // Thêm Cookie và User-Agent để server không chặn
                 String cookies = CookieManager.getInstance().getCookie(url);
                 request.addRequestHeader("cookie", cookies);
                 request.addRequestHeader("User-Agent", userAgent);
 
                 String filename = URLUtil.guessFileName(url, contentDisposition, mimeType);
-                
                 if (filename.endsWith(".bin") || filename.matches("^\\d+$") || !filename.contains(".")) {
                     String[] parts = url.split("/");
                     if (parts.length > 0) {
                         String lastPart = parts[parts.length - 1];
                         if (lastPart.contains("?")) lastPart = lastPart.split("\\?")[0];
                         filename = android.net.Uri.decode(lastPart);
-                        if (!filename.contains(".")) {
-                            filename = URLUtil.guessFileName(url, contentDisposition, mimeType);
-                        }
+                        if (!filename.contains(".")) filename = URLUtil.guessFileName(url, contentDisposition, mimeType);
                     }
                 }
 
@@ -513,7 +500,6 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    // SỬA LỖI VĂNG APP KHI CHỌN FILE
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == FILE_CHOOSER_REQUEST) {
@@ -521,14 +507,10 @@ public class MainActivity extends AppCompatActivity {
                 Uri[] results = null;
                 if (resultCode == RESULT_OK) {
                     if (data != null && data.getClipData() != null) {
-                        // Chọn nhiều file
                         ClipData clipData = data.getClipData();
                         results = new Uri[clipData.getItemCount()];
-                        for (int i = 0; i < clipData.getItemCount(); i++) {
-                            results[i] = clipData.getItemAt(i).getUri();
-                        }
+                        for (int i = 0; i < clipData.getItemCount(); i++) results[i] = clipData.getItemAt(i).getUri();
                     } else if (data != null && data.getDataString() != null) {
-                        // Chọn 1 file
                         results = new Uri[]{Uri.parse(data.getDataString())};
                     }
                 }
@@ -538,7 +520,6 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        // Nhận kết quả quét QR
         IntentResult result = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
         if (result != null) {
             if (result.getContents() != null) {

@@ -206,9 +206,9 @@
             }
         }
 
-        // HÀM NHẬN URI FILE TỪ JAVA VÀ GỬI LÊN SERVER
-        window.onFilePickedNative = function(fileUri, fileName) {
-            showToast('⏳ Đang gửi file lên Server...');
+        // HÀM NHẬN BASE64 TỪ JAVA VÀ UPLOAD LÊN SERVER
+        window.onFilePickedNative = function(base64Data, fileName) {
+            showToast('⏳ Đang xử lý file...');
             
             const progressBox = document.getElementById('progressBox');
             const progressBar = document.getElementById('progressBar');
@@ -223,10 +223,29 @@
             progressBar.style.background = '#2196F3';
             btnCancel.style.display = 'block'; 
 
-            // Gửi URI lên server
+            // Chuyển Base64 thành Blob
+            const byteCharacters = atob(base64Data);
+            const byteNumbers = new Array(byteCharacters.length);
+            for (let i = 0; i < byteCharacters.length; i++) {
+                byteNumbers[i] = byteCharacters.charCodeAt(i);
+            }
+            const byteArray = new Uint8Array(byteNumbers);
+            const blob = new Blob([byteArray]);
+
+            // Đưa vào FormData và gửi lên Server
+            const formData = new FormData();
+            formData.append("files", blob, fileName);
+
             currentXHR = new XMLHttpRequest();
-            currentXHR.open('POST', '/api/upload_uri', true);
-            currentXHR.setRequestHeader("Content-Type", "application/json");
+            currentXHR.open('POST', '/api/upload', true);
+
+            currentXHR.upload.onprogress = function(event) {
+                if (event.lengthComputable) {
+                    const percent = Math.round((event.loaded / event.total) * 100);
+                    progressBar.style.width = percent + '%';
+                    progressPercent.textContent = percent + '%';
+                }
+            };
 
             currentXHR.onload = function() {
                 if (currentXHR.status === 200) {
@@ -250,16 +269,7 @@
                 currentXHR = null;
             };
 
-            // Gửi dữ liệu JSON chứa URI và fileName
-            currentXHR.send(JSON.stringify({ uri: fileUri, name: fileName }));
-            
-            // Giả lập thanh tiến trình chạy
-            setTimeout(() => {
-                if (currentXHR) {
-                    progressBar.style.width = '50%';
-                    progressPercent.textContent = '50%';
-                }
-            }, 200);
+            currentXHR.send(formData);
         };
 
         document.getElementById('fileInput').addEventListener('change', function (e) {

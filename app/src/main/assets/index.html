@@ -184,21 +184,35 @@
         }
 
         async function handleUploadClick() {
-            if (isLocalClient) await pickFilesOnServer();
-            else document.getElementById('fileInput').click();
+            if (isLocalClient) {
+                // Nếu là máy tính (Python)
+                const btn = document.getElementById('uploadBtn');
+                const original = btn.innerHTML;
+                btn.innerHTML = '⏳ Đang mở hộp thoại...';
+                try {
+                    const res = await fetch('/api/pick-files', { method: 'POST' });
+                    const data = await res.json();
+                    if (data.ok && data.added > 0) await loadFileList();
+                } catch (err) {}
+                btn.innerHTML = original;
+            } else {
+                // Nếu là điện thoại (App), gọi cầu nối Java để chọn file
+                if (window.AndroidApp && window.AndroidApp.openFilePicker) {
+                    window.AndroidApp.openFilePicker();
+                } else {
+                    // Fallback cho trình duyệt thường
+                    document.getElementById('fileInput').click();
+                }
+            }
         }
 
-        async function pickFilesOnServer() {
-            const btn = document.getElementById('uploadBtn');
-            const original = btn.innerHTML;
-            btn.innerHTML = '⏳ Đang mở hộp thoại...';
-            try {
-                const res = await fetch('/api/pick-files', { method: 'POST' });
-                const data = await res.json();
-                if (data.ok && data.added > 0) await loadFileList();
-            } catch (err) {}
-            btn.innerHTML = original;
-        }
+        // HÀM NHẬN FILE TỪ JAVA TRẢ VỀ
+        window.onFilePickedNative = function(fileName) {
+            showToast('✅ Đã nhận file: ' + fileName);
+            // Tự động load lại danh sách file từ Server
+            loadFileList(); 
+            // Bạn có thể thêm code tự động upload file lên Server ở đây nếu muốn
+        };
 
         document.getElementById('fileInput').addEventListener('change', function (e) {
             const files = e.target.files;
@@ -294,7 +308,6 @@
                             <span class="file-size">${(f.size/1024).toFixed(1)} KB ${f.origin==='remote' ? '<span style="color:#ff9800;font-size:10px;">(từ ĐT)</span>' : ''}</span>
                         </div>
                         <div class="file-actions">
-                            <!-- Đã chuyển thành thẻ <a> trực tiếp để WebView/Trình duyệt tự bắt sự kiện tải -->
                             <a href="${f.url}" download="${f.name}" title="Tải xuống" style="font-size:20px; text-decoration:none;">⬇️</a>
                             <button onclick="deleteFile('${f.name}')" title="Xoá file">🗑️</button>
                         </div>

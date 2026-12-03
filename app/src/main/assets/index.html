@@ -118,8 +118,8 @@
         let isLocalClient = false;
         let qrInstance = null;
         let isTyping = false;
-        let pendingUploads = [];
-        let isUploading = false;
+        let pendingUploads = []; // Mảng chứa các file đang chờ upload
+        let isUploading = false; // Cờ báo hiệu đang trong quá trình upload
 
         function showToast(message) {
             const toast = document.getElementById('toast');
@@ -151,7 +151,7 @@
             fetchNotesFromServer();
             loadFileList();
             loadShareInfo();
-            setInterval(loadFileList, 3000);
+            setInterval(loadFileList, 3000); // Load lại danh sách file mỗi 3s
             setInterval(() => fetchNotesFromServer(true), 3000);
         });
 
@@ -190,12 +190,13 @@
             }
         }
 
+        // HÀM XỬ LÝ UPLOAD NHIỀU FILE VÀ HIỂN THỊ THANH TIẾN TRÌNH TỪNG FILE
         function processUploads() {
             if (isUploading) return;
             if (pendingUploads.length === 0) return;
 
             isUploading = true;
-            const fileObj = pendingUploads[0];
+            const fileObj = pendingUploads[0]; // Lấy file đầu tiên ra
             const id = fileObj.id;
 
             document.getElementById(`progress-wrap-${id}`).style.display = 'block';
@@ -206,7 +207,7 @@
             progressBar.style.width = '0%';
 
             const formData = new FormData();
-            formData.append("files", fileObj.file, fileObj.name); // Đảm bảo gán đúng tên
+            formData.append("files", fileObj.file, fileObj.name);
 
             const xhr = new XMLHttpRequest();
             xhr.open('POST', '/api/upload', true);
@@ -225,11 +226,17 @@
                     progressBar.style.background = '#4CAF50';
                     document.getElementById(`status-${id}`).textContent = '✅ Hoàn tất';
                     
+                    // Xoá file khỏi danh sách chờ
                     pendingUploads.shift();
                     isUploading = false;
                     
-                    loadFileList();
-                    setTimeout(processUploads, 500);
+                    // Chờ 1.5s để người dùng thấy 100% rồi mới xoá thẻ tải, load lại danh sách
+                    setTimeout(() => {
+                        const el = document.getElementById(`file-item-${id}`);
+                        if (el) el.remove();
+                        loadFileList();
+                        processUploads(); // Chạy file tiếp theo
+                    }, 1500);
                 } else {
                     document.getElementById(`status-${id}`).textContent = '❌ Lỗi';
                     document.getElementById(`status-${id}`).style.color = 'red';
@@ -250,7 +257,7 @@
             xhr.send(formData);
         }
 
-        // XỬ LÝ TỪ APP ANDROID (TỪNG FILE MỘT)
+        // XỬ LÝ TỪ APP ANDROID
         window.onFilePickedNative = function(base64Data, fileName) {
             const id = 'up_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
             
@@ -314,6 +321,7 @@
             e.target.value = '';
         });
 
+        // HÀM LOAD DANH SÁCH FILE TỪ SERVER
         async function loadFileList() {
             const container = document.getElementById('filesContainer');
             try {
@@ -325,11 +333,10 @@
                     return; 
                 }
 
-                // Chỉ render những file đã có trên server và không trùng với file đang chờ
+                // Render các file đã có trên server
                 let html = data.files.map(f => {
-                    // Nếu có file đang upload trùng tên, ta ẩn bản server đi để tránh nhìn thấy 2 file
-                    const isDuplicate = pendingUploads.some(p => p.name === f.name);
-                    if (isDuplicate) return ''; 
+                    // Nếu file này đang nằm trong danh sách chờ upload, ta bỏ qua không hiển thị (để tránh bị trùng)
+                    if (pendingUploads.some(p => p.name === f.name)) return '';
 
                     return `
                     <div class="file-item" id="file-svr-${f.idx}">

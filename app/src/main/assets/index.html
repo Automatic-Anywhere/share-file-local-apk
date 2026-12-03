@@ -206,8 +206,11 @@
             }
         }
 
-        window.onFilePickedNative = function(base64Data, fileName) {
-            showToast('⏳ Đang xử lý file...');
+        // XỬ LÝ UPLOAD NHIỀU FILE TỪ JAVA
+        window.onFilesPickedNative = function(filesArray) {
+            if (!filesArray || filesArray.length === 0) return;
+            
+            showToast(`⏳ Đang xử lý ${filesArray.length} file...`);
             
             const progressBox = document.getElementById('progressBox');
             const progressBar = document.getElementById('progressBar');
@@ -216,59 +219,82 @@
             const btnCancel = document.getElementById('btnCancelProgress');
 
             progressBox.style.display = 'block';
-            progressFileName.textContent = fileName;
-            progressPercent.textContent = '0%';
-            progressBar.style.width = '0%';
-            progressBar.style.background = '#2196F3';
             btnCancel.style.display = 'block'; 
 
-            // Chuyển Base64 thành Blob
-            const byteCharacters = atob(base64Data);
-            const byteNumbers = new Array(byteCharacters.length);
-            for (let i = 0; i < byteCharacters.length; i++) {
-                byteNumbers[i] = byteCharacters.charCodeAt(i);
-            }
-            const byteArray = new Uint8Array(byteNumbers);
-            const blob = new Blob([byteArray]);
+            let currentIndex = 0;
 
-            // Đưa vào FormData và gửi lên Server
-            const formData = new FormData();
-            formData.append("files", blob, fileName);
-
-            currentXHR = new XMLHttpRequest();
-            currentXHR.open('POST', '/api/upload', true);
-
-            currentXHR.upload.onprogress = function(event) {
-                if (event.lengthComputable) {
-                    const percent = Math.round((event.loaded / event.total) * 100);
-                    progressBar.style.width = percent + '%';
-                    progressPercent.textContent = percent + '%';
-                }
-            };
-
-            currentXHR.onload = function() {
-                if (currentXHR.status === 200) {
+            function uploadNext() {
+                if (currentIndex >= filesArray.length) {
+                    // Đã xong tất cả
+                    progressFileName.textContent = "Hoàn tất!";
+                    progressPercent.textContent = "100%";
                     progressBar.style.width = '100%';
-                    progressPercent.textContent = 'Hoàn tất!';
                     progressBar.style.background = '#4CAF50';
                     btnCancel.style.display = 'none';
-                    showToast('✅ Upload thành công!');
+                    showToast('✅ Đã upload toàn bộ file!');
                     loadFileList();
-                    setTimeout(() => { progressBox.style.display = 'none'; }, 1500);
-                } else {
-                    showToast('❌ Lỗi upload!');
-                    progressBox.style.display = 'none';
+                    setTimeout(() => { progressBox.style.display = 'none'; }, 2000);
+                    return;
                 }
-                currentXHR = null;
-            };
 
-            currentXHR.onerror = function() {
-                showToast('❌ Lỗi kết nối mạng!');
-                progressBox.style.display = 'none';
-                currentXHR = null;
-            };
+                const fileObj = filesArray[currentIndex];
+                const fileName = fileObj.name;
+                const base64Data = fileObj.data;
 
-            currentXHR.send(formData);
+                progressFileName.textContent = `(${currentIndex + 1}/${filesArray.length}) ${fileName}`;
+                progressPercent.textContent = '0%';
+                progressBar.style.width = '0%';
+                progressBar.style.background = '#2196F3';
+
+                // Chuyển Base64 thành Blob
+                const byteCharacters = atob(base64Data);
+                const byteNumbers = new Array(byteCharacters.length);
+                for (let i = 0; i < byteCharacters.length; i++) {
+                    byteNumbers[i] = byteCharacters.charCodeAt(i);
+                }
+                const byteArray = new Uint8Array(byteNumbers);
+                const blob = new Blob([byteArray]);
+
+                const formData = new FormData();
+                formData.append("files", blob, fileName);
+
+                const xhr = new XMLHttpRequest();
+                xhr.open('POST', '/api/upload', true);
+
+                xhr.upload.onprogress = function(event) {
+                    if (event.lengthComputable) {
+                        const percent = Math.round((event.loaded / event.total) * 100);
+                        progressBar.style.width = percent + '%';
+                        progressPercent.textContent = percent + '%';
+                    }
+                };
+
+                xhr.onload = function() {
+                    if (xhr.status === 200) {
+                        currentIndex++;
+                        uploadNext(); // Upload file tiếp theo
+                    } else {
+                        showToast(`❌ Lỗi upload file: ${fileName}`);
+                        currentIndex++;
+                        uploadNext();
+                    }
+                };
+
+                xhr.onerror = function() {
+                    showToast(`❌ Lỗi kết nối mạng khi upload: ${fileName}`);
+                    currentIndex++;
+                    uploadNext();
+                };
+
+                xhr.send(formData);
+            }
+
+            uploadNext();
+        };
+
+        // Dự phòng cho upload 1 file
+        window.onFilePickedNative = function(base64Data, fileName) {
+            window.onFilesPickedNative([{ name: fileName, data: base64Data }]);
         };
 
         document.getElementById('fileInput').addEventListener('change', function (e) {
@@ -365,7 +391,6 @@
                             <span class="file-size">${(f.size/1024).toFixed(1)} KB ${f.origin==='remote' ? '<span style="color:#ff9800;font-size:10px;">(từ ĐT)</span>' : ''}</span>
                         </div>
                         <div class="file-actions">
-                            <!-- Nếu là máy tính (cần lưu vào Downloads), dùng button và JS -->
                             ${isLocalClient 
                                 ? `<button onclick="downloadFilePC(${f.idx}, '${escapeHtml(f.name)}')" title="Tải xuống" style="font-size:20px;">⬇️</button>` 
                                 : `<a href="${f.url}" download="${f.name}" title="Tải xuống" style="font-size:20px; text-decoration:none;">⬇️</a>`
@@ -377,7 +402,6 @@
             } catch (err) {}
         }
 
-        // Tải file về thư mục Downloads của máy tính (Python)
         async function downloadFilePC(idx, filename) {
             const progressBox = document.getElementById('progressBox');
             const progressBar = document.getElementById('progressBar');

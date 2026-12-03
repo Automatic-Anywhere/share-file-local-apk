@@ -521,31 +521,36 @@ public class MainActivity extends AppCompatActivity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == FILE_CHOOSER_REQUEST) {
             if (resultCode == RESULT_OK && data != null) {
-                Uri uri = data.getData();
-                if (uri != null) {
-                    String fileName = getFileName(uri);
-                    // Đọc file và chuyển sang Base64 để gửi cho JS
-                    new Thread(() -> {
-                        try {
-                            InputStream inputStream = getContentResolver().openInputStream(uri);
-                            ByteArrayOutputStream byteBuffer = new ByteArrayOutputStream();
-                            byte[] buffer = new byte[1024];
-                            int len;
-                            while ((len = inputStream.read(buffer)) != -1) {
-                                byteBuffer.write(buffer, 0, len);
-                            }
-                            byte[] bytes = byteBuffer.toByteArray();
-                            String base64Data = Base64.encodeToString(bytes, Base64.DEFAULT);
-
-                            runOnUiThread(() -> {
-                                // Gửi Base64 sang JS để gửi lên Server
-                                String js = "window.onFilePickedNative('" + base64Data.replace("\n", "") + "', '" + fileName.replace("'", "\\'") + "');";
-                                webView.evaluateJavascript(js, null);
-                            });
-                        } catch (Exception e) {
-                            runOnUiThread(() -> Toast.makeText(MainActivity.this, "Lỗi đọc file", Toast.LENGTH_SHORT).show());
+                // Xử lý chọn nhiều file
+                if (data.getClipData() != null) {
+                    ClipData clipData = data.getClipData();
+                    int count = clipData.getItemCount();
+                    StringBuilder jsonArray = new StringBuilder("[");
+                    
+                    for (int i = 0; i < count; i++) {
+                        Uri uri = clipData.getItemAt(i).getUri();
+                        String fileName = getFileName(uri);
+                        String base64 = getBase64FromUri(uri);
+                        if (base64 != null) {
+                            if (i > 0) jsonArray.append(",");
+                            jsonArray.append("{\"name\":\"").append(fileName.replace("\"", "\\\"")).append("\",\"data\":\"").append(base64.replace("\n", "")).append("\"}");
                         }
-                    }).start();
+                    }
+                    jsonArray.append("]");
+                    
+                    // Gửi mảng JSON sang JS
+                    String js = "window.onFilesPickedNative(" + jsonArray.toString() + ");";
+                    webView.evaluateJavascript(js, null);
+                    
+                } else if (data.getData() != null) {
+                    // Chọn 1 file (dự phòng)
+                    Uri uri = data.getData();
+                    String fileName = getFileName(uri);
+                    String base64 = getBase64FromUri(uri);
+                    if (base64 != null) {
+                        String js = "window.onFilePickedNative('" + base64.replace("\n", "") + "', '" + fileName.replace("'", "\\'") + "');";
+                        webView.evaluateJavascript(js, null);
+                    }
                 }
             }
             return;
@@ -581,6 +586,23 @@ public class MainActivity extends AppCompatActivity {
             if (cut != -1) result = result.substring(cut + 1);
         }
         return result;
+    }
+
+    private String getBase64FromUri(Uri uri) {
+        try {
+            InputStream inputStream = getContentResolver().openInputStream(uri);
+            ByteArrayOutputStream byteBuffer = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int len;
+            while ((len = inputStream.read(buffer)) != -1) {
+                byteBuffer.write(buffer, 0, len);
+            }
+            byte[] bytes = byteBuffer.toByteArray();
+            return Base64.encodeToString(bytes, Base64.DEFAULT);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
     }
 
     @Override

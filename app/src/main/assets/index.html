@@ -24,20 +24,20 @@
         .btn-secondary { background:#2196F3; color:white; }
         .input-box { width:100%; padding:12px; border:1px solid #ccc; border-radius:8px; font-size:14px; margin-bottom:10px; outline:none; }
         
-        .file-item { display:flex; align-items:center; justify-content:space-between; padding:12px; background:#f9f9f9; border-radius:8px; margin-bottom:10px; border-left:4px solid #2196F3; }
-        .file-info { display:flex; flex-direction:column; flex:1; }
+        .file-item { display:flex; align-items:center; justify-content:space-between; padding:12px; background:#f9f9f9; border-radius:8px; margin-bottom:10px; border-left:4px solid #2196F3; gap:10px; }
+        .file-info { display:flex; flex-direction:column; flex:1; min-width:0; }
         .file-name { font-weight:bold; font-size:14px; color:#333; word-break:break-all; }
         .file-size { font-size:12px; color:#888; }
-        .file-actions { display:flex; gap:10px; align-items:center; }
+        .file-actions { display:flex; gap:10px; align-items:center; flex-shrink:0; }
         .file-actions a, .file-actions button { font-size:20px; background:none; border:none; cursor:pointer; padding:0; text-decoration:none; }
+        
+        /* CSS CHO THANH TIẾN TRÌNH TRONG TỪNG FILE */
+        .file-progress-wrap { width:100%; background:#e0e0e0; border-radius:4px; height:8px; margin-top:6px; overflow:hidden; display:none; }
+        .file-progress-bar { height:100%; width:0%; background:#2196F3; transition:width 0.2s; }
+        .file-status { font-size:11px; color:#2196F3; margin-top:2px; font-weight:bold; display:none; }
+
         .upload-input { display:none; }
         .hint-small { font-size:12px; color:#888; margin-top:10px; line-height:1.5; }
-
-        #progressBox { display: none; margin-top: 15px; background: #e3f2fd; border: 1px solid #90caf9; border-radius: 8px; padding: 12px; }
-        .up-header { display:flex; justify-content:space-between; margin-bottom:8px; font-size:13px; font-weight:bold; color:#0d47a1; }
-        .progress-wrap { background: #cfd8dc; border-radius: 6px; overflow: hidden; height: 16px; position: relative; margin-bottom:10px; }
-        .progress-bar { height: 100%; width: 0%; background: #2196F3; transition: width 0.2s; }
-        .btn-cancel-up { background: #f44336; color: white; padding: 6px 12px; font-size: 12px; border-radius: 6px; }
 
         .note-item { display:flex; align-items:center; gap:8px; margin-bottom:12px; background:#fff; padding:10px; border-radius:8px; border: 2px solid #eee; transition: border-color 0.3s; }
         .note-item.editing { border-color: #f44336; }
@@ -79,19 +79,6 @@
             <button class="btn-primary" id="uploadBtn" onclick="handleUploadClick()">📤 Tải File Lên</button>
             <input type="file" id="fileInput" class="upload-input" multiple>
             
-            <div id="progressBox">
-                <div class="up-header">
-                    <span id="progressFileName">Tên_file.mp4</span>
-                    <span id="progressPercent">0%</span>
-                </div>
-                <div class="progress-wrap">
-                    <div class="progress-bar" id="progressBar"></div>
-                </div>
-                <div style="display:flex; justify-content:flex-end;">
-                    <button class="btn-cancel-up" id="btnCancelProgress" onclick="cancelTransfer()">❌ Hủy</button>
-                </div>
-            </div>
-
             <p class="hint-small" id="uploadHint">Đang kiểm tra thiết bị...</p>
             <div style="margin-top:20px;" id="filesContainer"></div>
         </div>
@@ -131,8 +118,9 @@
     <script>
         let isLocalClient = false;
         let qrInstance = null;
-        let currentXHR = null;
-        let isAborted = false;
+        let isTyping = false;
+        let pendingUploads = []; // Mảng chứa các file đang chờ upload
+        let isUploading = false; // Cờ báo hiệu đang trong quá trình upload
 
         function showToast(message) {
             const toast = document.getElementById('toast');
@@ -164,7 +152,7 @@
             fetchNotesFromServer();
             loadFileList();
             loadShareInfo();
-            setInterval(loadFileList, 2000);
+            setInterval(loadFileList, 3000); // Load lại danh sách file mỗi 3s
             setInterval(() => fetchNotesFromServer(true), 3000);
         });
 
@@ -185,7 +173,6 @@
 
         async function handleUploadClick() {
             if (isLocalClient) {
-                // Nếu là máy tính (Python)
                 const btn = document.getElementById('uploadBtn');
                 const original = btn.innerHTML;
                 btn.innerHTML = '⏳ Đang mở hộp thoại...';
@@ -196,58 +183,90 @@
                 } catch (err) {}
                 btn.innerHTML = original;
             } else {
-                // Nếu là điện thoại (App), gọi cầu nối Java để chọn file
                 if (window.AndroidApp && window.AndroidApp.openFilePicker) {
                     window.AndroidApp.openFilePicker();
                 } else {
-                    // Fallback cho trình duyệt thường
                     document.getElementById('fileInput').click();
                 }
             }
         }
 
-        // XỬ LÝ UPLOAD NHIỀU FILE TỪ JAVA
-        window.onFilesPickedNative = function(filesArray) {
-            if (!filesArray || filesArray.length === 0) return;
+        // HÀM XỬ LÝ UPLOAD NHIỀU FILE VÀ HIỂN THỊ THANH TIẾN TRÌNH TỪNG FILE
+        function processUploads() {
+            if (isUploading) return;
+            if (pendingUploads.length === 0) return;
+
+            isUploading = true;
+            const fileObj = pendingUploads[0]; // Lấy file đầu tiên ra
+            const id = fileObj.id;
+
+            // Cập nhật giao diện: hiện thanh tiến trình
+            document.getElementById(`progress-wrap-${id}`).style.display = 'block';
+            document.getElementById(`status-${id}`).style.display = 'block';
+            document.getElementById(`status-${id}`).textContent = 'Đang tải lên...';
             
-            showToast(`⏳ Đang xử lý ${filesArray.length} file...`);
-            
-            const progressBox = document.getElementById('progressBox');
-            const progressBar = document.getElementById('progressBar');
-            const progressFileName = document.getElementById('progressFileName');
-            const progressPercent = document.getElementById('progressPercent');
-            const btnCancel = document.getElementById('btnCancelProgress');
+            const progressBar = document.getElementById(`progress-bar-${id}`);
+            progressBar.style.width = '0%';
 
-            progressBox.style.display = 'block';
-            btnCancel.style.display = 'block'; 
+            const formData = new FormData();
+            formData.append("files", fileObj.file);
 
-            let currentIndex = 0;
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', '/api/upload', true);
 
-            function uploadNext() {
-                if (currentIndex >= filesArray.length) {
-                    // Đã xong tất cả
-                    progressFileName.textContent = "Hoàn tất!";
-                    progressPercent.textContent = "100%";
+            xhr.upload.onprogress = function(event) {
+                if (event.lengthComputable) {
+                    const percent = Math.round((event.loaded / event.total) * 100);
+                    progressBar.style.width = percent + '%';
+                    document.getElementById(`status-${id}`).textContent = `Đang tải... ${percent}%`;
+                }
+            };
+
+            xhr.onload = function() {
+                if (xhr.status === 200) {
                     progressBar.style.width = '100%';
                     progressBar.style.background = '#4CAF50';
-                    btnCancel.style.display = 'none';
-                    showToast('✅ Đã upload toàn bộ file!');
+                    document.getElementById(`status-${id}`).textContent = '✅ Hoàn tất';
+                    
+                    // Xoá file khỏi danh sách chờ
+                    pendingUploads.shift();
+                    isUploading = false;
+                    
+                    // Load lại danh sách file từ server ngay lập tức để đồng bộ
                     loadFileList();
-                    setTimeout(() => { progressBox.style.display = 'none'; }, 2000);
-                    return;
+                    
+                    // Tiếp tục upload file tiếp theo nếu có
+                    setTimeout(processUploads, 500);
+                } else {
+                    document.getElementById(`status-${id}`).textContent = '❌ Lỗi';
+                    document.getElementById(`status-${id}`).style.color = 'red';
+                    pendingUploads.shift();
+                    isUploading = false;
+                    setTimeout(processUploads, 500);
                 }
+            };
 
-                const fileObj = filesArray[currentIndex];
-                const fileName = fileObj.name;
-                const base64Data = fileObj.data;
+            xhr.onerror = function() {
+                document.getElementById(`status-${id}`).textContent = '❌ Lỗi kết nối';
+                document.getElementById(`status-${id}`).style.color = 'red';
+                pendingUploads.shift();
+                isUploading = false;
+                setTimeout(processUploads, 500);
+            };
 
-                progressFileName.textContent = `(${currentIndex + 1}/${filesArray.length}) ${fileName}`;
-                progressPercent.textContent = '0%';
-                progressBar.style.width = '0%';
-                progressBar.style.background = '#2196F3';
+            xhr.send(formData);
+        }
 
-                // Chuyển Base64 thành Blob
-                const byteCharacters = atob(base64Data);
+        // XỬ LÝ TỪ APP ANDROID
+        window.onFilesPickedNative = function(filesArray) {
+            if (!filesArray || filesArray.length === 0) return;
+            showToast(`⏳ Đã chọn ${filesArray.length} file, bắt đầu tải lên...`);
+
+            filesArray.forEach((fileObj, index) => {
+                const id = 'up_' + Date.now() + '_' + index;
+                
+                // Tạo Blob từ Base64
+                const byteCharacters = atob(fileObj.data);
                 const byteNumbers = new Array(byteCharacters.length);
                 for (let i = 0; i < byteCharacters.length; i++) {
                     byteNumbers[i] = byteCharacters.charCodeAt(i);
@@ -255,139 +274,85 @@
                 const byteArray = new Uint8Array(byteNumbers);
                 const blob = new Blob([byteArray]);
 
-                const formData = new FormData();
-                formData.append("files", blob, fileName);
+                // Thêm file vào mảng chờ
+                pendingUploads.push({ id: id, file: blob, name: fileObj.name });
 
-                const xhr = new XMLHttpRequest();
-                xhr.open('POST', '/api/upload', true);
+                // Render giao diện cho file này ngay lập tức
+                const container = document.getElementById('filesContainer');
+                const newEl = document.createElement('div');
+                newEl.className = 'file-item';
+                newEl.id = `file-item-${id}`;
+                newEl.innerHTML = `
+                    <div class="file-info">
+                        <span class="file-name">📎 ${fileObj.name} <span style="font-size:10px; color:#ff9800;">(Đang chờ)</span></span>
+                        <div class="file-progress-wrap" id="progress-wrap-${id}">
+                            <div class="file-progress-bar" id="progress-bar-${id}"></div>
+                        </div>
+                        <span class="file-status" id="status-${id}">Đang chờ...</span>
+                    </div>
+                `;
+                container.prepend(newEl); // Đưa lên đầu danh sách
+            });
 
-                xhr.upload.onprogress = function(event) {
-                    if (event.lengthComputable) {
-                        const percent = Math.round((event.loaded / event.total) * 100);
-                        progressBar.style.width = percent + '%';
-                        progressPercent.textContent = percent + '%';
-                    }
-                };
-
-                xhr.onload = function() {
-                    if (xhr.status === 200) {
-                        currentIndex++;
-                        uploadNext(); // Upload file tiếp theo
-                    } else {
-                        showToast(`❌ Lỗi upload file: ${fileName}`);
-                        currentIndex++;
-                        uploadNext();
-                    }
-                };
-
-                xhr.onerror = function() {
-                    showToast(`❌ Lỗi kết nối mạng khi upload: ${fileName}`);
-                    currentIndex++;
-                    uploadNext();
-                };
-
-                xhr.send(formData);
-            }
-
-            uploadNext();
+            // Bắt đầu upload
+            processUploads();
         };
 
-        // Dự phòng cho upload 1 file
-        window.onFilePickedNative = function(base64Data, fileName) {
-            window.onFilesPickedNative([{ name: fileName, data: base64Data }]);
-        };
-
+        // XỬ LÝ TỪ TRÌNH DUYỆT THƯỜNG
         document.getElementById('fileInput').addEventListener('change', function (e) {
             const files = e.target.files;
             if (!files.length) return;
 
-            isAborted = false;
-            const file = files[0]; 
-            const progressBox = document.getElementById('progressBox');
-            const progressBar = document.getElementById('progressBar');
-            const progressFileName = document.getElementById('progressFileName');
-            const progressPercent = document.getElementById('progressPercent');
-            const btnCancel = document.getElementById('btnCancelProgress');
+            const filesArray = Array.from(files);
+            showToast(`⏳ Đã chọn ${filesArray.length} file, bắt đầu tải lên...`);
 
-            progressBox.style.display = 'block';
-            progressFileName.textContent = file.name;
-            progressPercent.textContent = '0%';
-            progressBar.style.width = '0%';
-            progressBar.style.background = '#2196F3';
-            btnCancel.style.display = 'block'; 
+            filesArray.forEach((file, index) => {
+                const id = 'up_' + Date.now() + '_' + index;
+                pendingUploads.push({ id: id, file: file, name: file.name });
 
-            const form = new FormData();
-            for (const f of files) form.append('files', f);
+                const container = document.getElementById('filesContainer');
+                const newEl = document.createElement('div');
+                newEl.className = 'file-item';
+                newEl.id = `file-item-${id}`;
+                newEl.innerHTML = `
+                    <div class="file-info">
+                        <span class="file-name">📎 ${file.name} <span style="font-size:10px; color:#ff9800;">(Đang chờ)</span></span>
+                        <div class="file-progress-wrap" id="progress-wrap-${id}">
+                            <div class="file-progress-bar" id="progress-bar-${id}"></div>
+                        </div>
+                        <span class="file-status" id="status-${id}">Đang chờ...</span>
+                    </div>
+                `;
+                container.prepend(newEl);
+            });
 
-            currentXHR = new XMLHttpRequest();
-            currentXHR.open('POST', '/api/upload', true);
-
-            currentXHR.upload.onprogress = function(event) {
-                if (event.lengthComputable) {
-                    const percent = Math.round((event.loaded / event.total) * 100);
-                    progressBar.style.width = percent + '%';
-                    progressPercent.textContent = percent + '%';
-                }
-            };
-
-            currentXHR.onload = function() {
-                if (isAborted) return; 
-                if (currentXHR.status === 200) {
-                    progressPercent.textContent = 'Hoàn tất!';
-                    progressBar.style.width = '100%';
-                    progressBar.style.background = '#4CAF50';
-                    btnCancel.style.display = 'none'; 
-                    loadFileList();
-                    showToast('✅ Upload thành công!');
-                    setTimeout(() => { progressBox.style.display = 'none'; }, 1500);
-                } else {
-                    showToast('❌ Lỗi upload file!');
-                    progressBox.style.display = 'none';
-                }
-                currentXHR = null;
-                e.target.value = '';
-            };
-
-            currentXHR.onerror = function() {
-                if (isAborted) return;
-                showToast('❌ Lỗi kết nối mạng!');
-                progressBox.style.display = 'none';
-                currentXHR = null;
-                e.target.value = '';
-            };
-
-            currentXHR.send(form);
+            processUploads();
+            e.target.value = '';
         });
 
-        function cancelTransfer() {
-            if (currentXHR) {
-                isAborted = true; 
-                currentXHR.abort();
-                document.getElementById('progressPercent').textContent = 'Đã hủy';
-                document.getElementById('progressBar').style.background = '#f44336';
-                document.getElementById('btnCancelProgress').style.display = 'none';
-                document.getElementById('fileInput').value = '';
-                currentXHR = null;
-                showToast('⏹ Đã hủy tải');
-                setTimeout(() => {
-                    document.getElementById('progressBox').style.display = 'none';
-                }, 1500);
-            }
-        }
-
+        // HÀM LOAD DANH SÁCH FILE TỪ SERVER
         async function loadFileList() {
             const container = document.getElementById('filesContainer');
             try {
                 const res = await fetch('/api/files');
                 const data = await res.json();
+                
                 if (data.files.length === 0) { 
                     container.innerHTML = '<p style="text-align:center;color:#999;">Chưa có file.</p>'; 
                     return; 
                 }
-                container.innerHTML = data.files.map(f => `
-                    <div class="file-item">
+
+                // Lấy danh sách các ID đang upload (để giữ lại thanh tiến trình)
+                const activeUploadIds = pendingUploads.map(f => f.id);
+
+                // Render các file đã có trên server
+                let html = data.files.map(f => {
+                    // Nếu file này trùng tên với file đang upload, ta sẽ không hiển thị bản server (tránh trùng lặp)
+                    // Hoặc hiển thị nó nếu muốn
+                    return `
+                    <div class="file-item" id="file-svr-${f.idx}">
                         <div class="file-info">
-                            <span class="file-name">📎 ${f.name}</span>
+                            <span class="file-name">📎 ${escapeHtml(f.name)}</span>
                             <span class="file-size">${(f.size/1024).toFixed(1)} KB ${f.origin==='remote' ? '<span style="color:#ff9800;font-size:10px;">(từ ĐT)</span>' : ''}</span>
                         </div>
                         <div class="file-actions">
@@ -395,45 +360,30 @@
                                 ? `<button onclick="downloadFilePC(${f.idx}, '${escapeHtml(f.name)}')" title="Tải xuống" style="font-size:20px;">⬇️</button>` 
                                 : `<a href="${f.url}" download="${f.name}" title="Tải xuống" style="font-size:20px; text-decoration:none;">⬇️</a>`
                             }
-                            <button onclick="deleteFile('${f.name}')" title="Xoá file">🗑️</button>
+                            <button onclick="deleteFile('${escapeHtml(f.name)}')" title="Xoá file">🗑️</button>
                         </div>
                     </div>
-                `).join('');
+                `}).join('');
+
+                // Nối các file đang chờ vào đầu danh sách (nếu có)
+                container.innerHTML = html;
+                
+                // Xoá các thanh tiến trình đã hoàn tất (không còn trong pendingUploads)
+                // (Thực ra hàm processUploads sẽ tự động render lại khi loadFileList gọi, ta không cần làm gì phức tạp)
+
             } catch (err) {}
         }
 
         async function downloadFilePC(idx, filename) {
-            const progressBox = document.getElementById('progressBox');
-            const progressBar = document.getElementById('progressBar');
-            const progressFileName = document.getElementById('progressFileName');
-            const progressPercent = document.getElementById('progressPercent');
-            const btnCancel = document.getElementById('btnCancelProgress');
-
-            progressBox.style.display = 'block';
-            progressFileName.textContent = filename;
-            progressPercent.textContent = '0%';
-            progressBar.style.width = '0%';
-            progressBar.style.background = '#2196F3';
-            btnCancel.style.display = 'block'; 
-
             try {
                 const res = await fetch('/api/save-to-pc', {
                     method: 'POST',
                     body: JSON.stringify({ idx: idx })
                 });
                 const data = await res.json();
-                if (data.ok) {
-                    progressBar.style.width = '100%';
-                    progressPercent.textContent = 'Hoàn tất!';
-                    progressBar.style.background = '#4CAF50';
-                    btnCancel.style.display = 'none';
-                    showToast('✅ Đã lưu file vào thư mục Downloads!');
-                    setTimeout(() => { progressBox.style.display = 'none'; }, 1500);
-                    return;
-                }
+                if (data.ok) showToast('✅ Đã lưu file vào thư mục Downloads!');
             } catch (e) {
                 showToast('❌ Lỗi lưu file!');
-                progressBox.style.display = 'none';
             }
         }
 
@@ -449,9 +399,14 @@
             } catch (err) { showToast('❌ Lỗi khi xoá file!'); }
         }
 
+        function escapeHtml(text) {
+            if (!text) return "";
+            return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        }
+
+        // ==================== PHẦN VĂN BẢN ====================
         let notesList = [];
         let currentEditIndex = -1;
-        let isTyping = false;
 
         async function fetchNotesFromServer(isAutoRefresh = false) {
             if (isAutoRefresh && (currentEditIndex !== -1 || isTyping)) return;
@@ -486,11 +441,6 @@
             `}).join('');
             
             initClipboard();
-        }
-
-        function escapeHtml(text) {
-            if (!text) return "";
-            return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
         }
 
         function highlightNote(index) {

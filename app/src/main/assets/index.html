@@ -198,7 +198,6 @@
             const fileObj = pendingUploads[0];
             const id = fileObj.id;
 
-            // Hiển thị thanh tiến trình
             const progWrap = document.getElementById(`progress-wrap-${id}`);
             if (progWrap) progWrap.style.display = 'block';
             
@@ -237,14 +236,12 @@
                     const itemEl = document.getElementById(`file-item-${id}`);
                     if (itemEl) itemEl.remove();
 
-                    // Xoá file khỏi danh sách chờ
                     pendingUploads.shift();
                     isUploading = false;
                     
-                    // Load lại danh sách file ngay lập tức để hiện file thật
+                    // Thay vì loadFileList toàn bộ, ta render lại
                     loadFileList(); 
                     
-                    // Tiếp tục upload file tiếp theo
                     setTimeout(processUploads, 100);
                 } else {
                     if (statusEl) {
@@ -338,11 +335,7 @@
                 const res = await fetch('/api/files');
                 const data = await res.json();
                 
-                if (data.files.length === 0 && pendingUploads.length === 0) { 
-                    container.innerHTML = '<p style="text-align:center;color:#999;">Chưa có file.</p>'; 
-                    return; 
-                }
-
+                // Lấy tất cả các file thật từ server
                 let html = data.files.map(f => {
                     const isDuplicate = pendingUploads.some(p => p.name === f.name);
                     if (isDuplicate) return ''; 
@@ -363,8 +356,21 @@
                     </div>
                 `}).join('');
 
-                // Chỉ render các file thật từ server, thanh upload đã bị xoá bằng itemEl.remove()
-                container.innerHTML = html;
+                // Lấy tất cả các thẻ thanh tiến trình (chưa tải xong) và giữ lại
+                let pendingHtml = '';
+                container.querySelectorAll('.file-item').forEach(el => {
+                    if (el.id.startsWith('file-item-up_')) {
+                        // Cập nhật lại đúng phần tử đang tải đó
+                        pendingHtml += el.outerHTML;
+                    }
+                });
+
+                // Gộp lại: Các thanh tiến trình đang chờ xếp trên, các file thật xếp dưới
+                if (data.files.length === 0 && pendingHtml === '') {
+                    container.innerHTML = '<p style="text-align:center;color:#999;">Chưa có file.</p>'; 
+                } else {
+                    container.innerHTML = pendingHtml + html;
+                }
                 
             } catch (err) {}
         }

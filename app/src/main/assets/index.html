@@ -118,8 +118,8 @@
         let isLocalClient = false;
         let qrInstance = null;
         let isTyping = false;
-        let pendingUploads = []; // Mảng chứa các file đang chờ upload
-        let isUploading = false; // Cờ báo hiệu đang trong quá trình upload
+        let pendingUploads = [];
+        let isUploading = false;
 
         function showToast(message) {
             const toast = document.getElementById('toast');
@@ -151,7 +151,7 @@
             fetchNotesFromServer();
             loadFileList();
             loadShareInfo();
-            setInterval(loadFileList, 3000); // Load lại danh sách file mỗi 3s
+            setInterval(loadFileList, 3000);
             setInterval(() => fetchNotesFromServer(true), 3000);
         });
 
@@ -190,21 +190,26 @@
             }
         }
 
-        // HÀM XỬ LÝ UPLOAD NHIỀU FILE VÀ HIỂN THỊ THANH TIẾN TRÌNH TỪNG FILE
         function processUploads() {
             if (isUploading) return;
             if (pendingUploads.length === 0) return;
 
             isUploading = true;
-            const fileObj = pendingUploads[0]; // Lấy file đầu tiên ra
+            const fileObj = pendingUploads[0];
             const id = fileObj.id;
 
-            document.getElementById(`progress-wrap-${id}`).style.display = 'block';
-            document.getElementById(`status-${id}`).style.display = 'block';
-            document.getElementById(`status-${id}`).textContent = 'Đang tải lên...';
+            // Hiển thị thanh tiến trình
+            const progWrap = document.getElementById(`progress-wrap-${id}`);
+            if (progWrap) progWrap.style.display = 'block';
+            
+            const statusEl = document.getElementById(`status-${id}`);
+            if (statusEl) {
+                statusEl.style.display = 'block';
+                statusEl.textContent = 'Đang tải lên...';
+            }
             
             const progressBar = document.getElementById(`progress-bar-${id}`);
-            progressBar.style.width = '0%';
+            if (progressBar) progressBar.style.width = '0%';
 
             const formData = new FormData();
             formData.append("files", fileObj.file, fileObj.name);
@@ -215,49 +220,56 @@
             xhr.upload.onprogress = function(event) {
                 if (event.lengthComputable) {
                     const percent = Math.round((event.loaded / event.total) * 100);
-                    progressBar.style.width = percent + '%';
-                    document.getElementById(`status-${id}`).textContent = `Đang tải... ${percent}%`;
+                    if (progressBar) progressBar.style.width = percent + '%';
+                    if (statusEl) statusEl.textContent = `Đang tải... ${percent}%`;
                 }
             };
 
             xhr.onload = function() {
                 if (xhr.status === 200) {
-                    progressBar.style.width = '100%';
-                    progressBar.style.background = '#4CAF50';
-                    document.getElementById(`status-${id}`).textContent = '✅ Hoàn tất';
+                    if (progressBar) {
+                        progressBar.style.width = '100%';
+                        progressBar.style.background = '#4CAF50';
+                    }
+                    if (statusEl) statusEl.textContent = '✅ Hoàn tất';
                     
+                    // Xoá thẻ HTML đang tải này đi ngay lập tức
+                    const itemEl = document.getElementById(`file-item-${id}`);
+                    if (itemEl) itemEl.remove();
+
                     // Xoá file khỏi danh sách chờ
                     pendingUploads.shift();
                     isUploading = false;
                     
-                    // Chờ 1.5s để người dùng thấy 100% rồi mới xoá thẻ tải, load lại danh sách
-                    setTimeout(() => {
-                        const el = document.getElementById(`file-item-${id}`);
-                        if (el) el.remove();
-                        loadFileList();
-                        processUploads(); // Chạy file tiếp theo
-                    }, 1500);
+                    // Load lại danh sách file ngay lập tức để hiện file thật
+                    loadFileList(); 
+                    
+                    // Tiếp tục upload file tiếp theo
+                    setTimeout(processUploads, 100);
                 } else {
-                    document.getElementById(`status-${id}`).textContent = '❌ Lỗi';
-                    document.getElementById(`status-${id}`).style.color = 'red';
+                    if (statusEl) {
+                        statusEl.textContent = '❌ Lỗi';
+                        statusEl.style.color = 'red';
+                    }
                     pendingUploads.shift();
                     isUploading = false;
-                    setTimeout(processUploads, 500);
+                    setTimeout(processUploads, 1000);
                 }
             };
 
             xhr.onerror = function() {
-                document.getElementById(`status-${id}`).textContent = '❌ Lỗi kết nối';
-                document.getElementById(`status-${id}`).style.color = 'red';
+                if (statusEl) {
+                    statusEl.textContent = '❌ Lỗi kết nối';
+                    statusEl.style.color = 'red';
+                }
                 pendingUploads.shift();
                 isUploading = false;
-                setTimeout(processUploads, 500);
+                setTimeout(processUploads, 1000);
             };
 
             xhr.send(formData);
         }
 
-        // XỬ LÝ TỪ APP ANDROID
         window.onFilePickedNative = function(base64Data, fileName) {
             const id = 'up_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
             
@@ -289,7 +301,6 @@
             processUploads();
         };
 
-        // XỬ LÝ TỪ TRÌNH DUYỆT THƯỜNG
         document.getElementById('fileInput').addEventListener('change', function (e) {
             const files = e.target.files;
             if (!files.length) return;
@@ -321,7 +332,6 @@
             e.target.value = '';
         });
 
-        // HÀM LOAD DANH SÁCH FILE TỪ SERVER
         async function loadFileList() {
             const container = document.getElementById('filesContainer');
             try {
@@ -333,10 +343,9 @@
                     return; 
                 }
 
-                // Render các file đã có trên server
                 let html = data.files.map(f => {
-                    // Nếu file này đang nằm trong danh sách chờ upload, ta bỏ qua không hiển thị (để tránh bị trùng)
-                    if (pendingUploads.some(p => p.name === f.name)) return '';
+                    const isDuplicate = pendingUploads.some(p => p.name === f.name);
+                    if (isDuplicate) return ''; 
 
                     return `
                     <div class="file-item" id="file-svr-${f.idx}">
@@ -354,9 +363,8 @@
                     </div>
                 `}).join('');
 
-                // Giữ lại các thẻ đang upload
-                const pendingHtml = Array.from(container.querySelectorAll('.file-item')).filter(el => el.id.startsWith('file-item-up_'));
-                container.innerHTML = pendingHtml.map(el => el.outerHTML).join('') + html;
+                // Chỉ render các file thật từ server, thanh upload đã bị xoá bằng itemEl.remove()
+                container.innerHTML = html;
                 
             } catch (err) {}
         }

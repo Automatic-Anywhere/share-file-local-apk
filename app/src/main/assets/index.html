@@ -116,10 +116,8 @@
 
     <script>
         let isLocalClient = false;
-        let qrInstance = null;
         let isTyping = false;
-        let pendingUploads = [];
-        let isUploading = false;
+        let pendingUploads = []; // Mảng chứa id và tên file đang upload từ App
 
         function showToast(message) {
             const toast = document.getElementById('toast');
@@ -190,95 +188,12 @@
             }
         }
 
-        function processUploads() {
-            if (isUploading) return;
-            if (pendingUploads.length === 0) return;
-
-            isUploading = true;
-            const fileObj = pendingUploads[0];
-            const id = fileObj.id;
-
-            const progWrap = document.getElementById(`progress-wrap-${id}`);
-            if (progWrap) progWrap.style.display = 'block';
-            
-            const statusEl = document.getElementById(`status-${id}`);
-            if (statusEl) {
-                statusEl.style.display = 'block';
-                statusEl.textContent = 'Đang tải lên...';
-            }
-            
-            const progressBar = document.getElementById(`progress-bar-${id}`);
-            if (progressBar) progressBar.style.width = '0%';
-
-            const formData = new FormData();
-            formData.append("files", fileObj.file, fileObj.name);
-
-            const xhr = new XMLHttpRequest();
-            xhr.open('POST', '/api/upload', true);
-
-            xhr.upload.onprogress = function(event) {
-                if (event.lengthComputable) {
-                    const percent = Math.round((event.loaded / event.total) * 100);
-                    if (progressBar) progressBar.style.width = percent + '%';
-                    if (statusEl) statusEl.textContent = `Đang tải... ${percent}%`;
-                }
-            };
-
-            xhr.onload = function() {
-                if (xhr.status === 200) {
-                    if (progressBar) {
-                        progressBar.style.width = '100%';
-                        progressBar.style.background = '#4CAF50';
-                    }
-                    if (statusEl) statusEl.textContent = '✅ Hoàn tất';
-                    
-                    // Xoá thẻ HTML đang tải này đi ngay lập tức
-                    const itemEl = document.getElementById(`file-item-${id}`);
-                    if (itemEl) itemEl.remove();
-
-                    pendingUploads.shift();
-                    isUploading = false;
-                    
-                    // Thay vì loadFileList toàn bộ, ta render lại
-                    loadFileList(); 
-                    
-                    setTimeout(processUploads, 100);
-                } else {
-                    if (statusEl) {
-                        statusEl.textContent = '❌ Lỗi';
-                        statusEl.style.color = 'red';
-                    }
-                    pendingUploads.shift();
-                    isUploading = false;
-                    setTimeout(processUploads, 1000);
-                }
-            };
-
-            xhr.onerror = function() {
-                if (statusEl) {
-                    statusEl.textContent = '❌ Lỗi kết nối';
-                    statusEl.style.color = 'red';
-                }
-                pendingUploads.shift();
-                isUploading = false;
-                setTimeout(processUploads, 1000);
-            };
-
-            xhr.send(formData);
-        }
-
-        window.onFilePickedNative = function(base64Data, fileName) {
+        // ================== CÁC HÀM NHẬN SỰ KIỆN TỪ JAVA (APP) ==================
+        
+        // Khi App bắt đầu gửi 1 file
+        window.onFileUploadStarted = function(fileName) {
             const id = 'up_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
-            
-            const byteCharacters = atob(base64Data);
-            const byteNumbers = new Array(byteCharacters.length);
-            for (let i = 0; i < byteCharacters.length; i++) {
-                byteNumbers[i] = byteCharacters.charCodeAt(i);
-            }
-            const byteArray = new Uint8Array(byteNumbers);
-            const blob = new Blob([byteArray]);
-
-            pendingUploads.push({ id: id, file: blob, name: fileName });
+            pendingUploads.push({ id: id, name: fileName });
 
             const container = document.getElementById('filesContainer');
             const newEl = document.createElement('div');
@@ -286,28 +201,61 @@
             newEl.id = `file-item-${id}`;
             newEl.innerHTML = `
                 <div class="file-info">
-                    <span class="file-name">📎 ${fileName} <span style="font-size:10px; color:#ff9800;">(Đang chờ)</span></span>
-                    <div class="file-progress-wrap" id="progress-wrap-${id}">
+                    <span class="file-name">📎 ${fileName} <span style="font-size:10px; color:#ff9800;">(Đang tải)</span></span>
+                    <div class="file-progress-wrap" id="progress-wrap-${id}" style="display:block;">
                         <div class="file-progress-bar" id="progress-bar-${id}"></div>
                     </div>
-                    <span class="file-status" id="status-${id}">Đang chờ...</span>
+                    <span class="file-status" id="status-${id}" style="display:block;">0%</span>
                 </div>
             `;
             container.prepend(newEl);
-
-            processUploads();
         };
 
+        // Khi App cập nhật tiến trình
+        window.onFileUploadProgress = function(fileName, percent) {
+            const up = pendingUploads.find(p => p.name === fileName);
+            if (up) {
+                const progressBar = document.getElementById(`progress-bar-${up.id}`);
+                const statusEl = document.getElementById(`status-${up.id}`);
+                if (progressBar) progressBar.style.width = percent + '%';
+                if (statusEl) statusEl.textContent = `${percent}%`;
+            }
+        };
+
+        // Khi App báo hoàn tất hoặc lỗi
+        window.onFileUploadFinished = function(fileName, isSuccess) {
+            const index = pendingUploads.findIndex(p => p.name === fileName);
+            if (index !== -1) {
+                const up = pendingUploads[index];
+                const itemEl = document.getElementById(`file-item-${up.id}`);
+                if (itemEl) itemEl.remove();
+                pendingUploads.splice(index, 1);
+            }
+            if (isSuccess) {
+                showToast(`✅ Đã tải lên: ${fileName}`);
+                loadFileList();
+            } else {
+                showToast(`❌ Lỗi khi tải lên: ${fileName}`);
+            }
+        };
+
+        // ================== UPLOAD TỪ TRÌNH DUYỆT THƯỜNG ==================
         document.getElementById('fileInput').addEventListener('change', function (e) {
             const files = e.target.files;
             if (!files.length) return;
+            showToast(`⏳ Đã chọn ${files.length} file, bắt đầu tải lên...`);
 
-            const filesArray = Array.from(files);
-            showToast(`⏳ Đã chọn ${filesArray.length} file, bắt đầu tải lên...`);
+            let currentIndex = 0;
 
-            filesArray.forEach((file, index) => {
-                const id = 'up_' + Date.now() + '_' + index;
-                pendingUploads.push({ id: id, file: file, name: file.name });
+            function uploadNext() {
+                if (currentIndex >= files.length) {
+                    showToast('✅ Đã upload toàn bộ file!');
+                    loadFileList();
+                    return;
+                }
+
+                const file = files[currentIndex];
+                const id = 'up_' + Date.now() + '_' + currentIndex;
 
                 const container = document.getElementById('filesContainer');
                 const newEl = document.createElement('div');
@@ -315,17 +263,55 @@
                 newEl.id = `file-item-${id}`;
                 newEl.innerHTML = `
                     <div class="file-info">
-                        <span class="file-name">📎 ${file.name} <span style="font-size:10px; color:#ff9800;">(Đang chờ)</span></span>
-                        <div class="file-progress-wrap" id="progress-wrap-${id}">
+                        <span class="file-name">📎 ${file.name} <span style="font-size:10px; color:#ff9800;">(Đang tải)</span></span>
+                        <div class="file-progress-wrap" id="progress-wrap-${id}" style="display:block;">
                             <div class="file-progress-bar" id="progress-bar-${id}"></div>
                         </div>
-                        <span class="file-status" id="status-${id}">Đang chờ...</span>
+                        <span class="file-status" id="status-${id}" style="display:block;">0%</span>
                     </div>
                 `;
                 container.prepend(newEl);
-            });
 
-            processUploads();
+                const formData = new FormData();
+                formData.append("files", file, file.name);
+
+                const xhr = new XMLHttpRequest();
+                xhr.open('POST', '/api/upload', true);
+
+                xhr.upload.onprogress = function(event) {
+                    if (event.lengthComputable) {
+                        const percent = Math.round((event.loaded / event.total) * 100);
+                        document.getElementById(`progress-bar-${id}`).style.width = percent + '%';
+                        document.getElementById(`status-${id}`).textContent = percent + '%';
+                    }
+                };
+
+                xhr.onload = function() {
+                    if (xhr.status === 200) {
+                        const itemEl = document.getElementById(`file-item-${id}`);
+                        if (itemEl) itemEl.remove();
+                        currentIndex++;
+                        loadFileList();
+                        setTimeout(uploadNext, 200);
+                    } else {
+                        document.getElementById(`status-${id}`).textContent = '❌ Lỗi';
+                        document.getElementById(`status-${id}`).style.color = 'red';
+                        currentIndex++;
+                        setTimeout(uploadNext, 1000);
+                    }
+                };
+
+                xhr.onerror = function() {
+                    document.getElementById(`status-${id}`).textContent = '❌ Lỗi kết nối';
+                    document.getElementById(`status-${id}`).style.color = 'red';
+                    currentIndex++;
+                    setTimeout(uploadNext, 1000);
+                };
+
+                xhr.send(formData);
+            }
+
+            uploadNext();
             e.target.value = '';
         });
 
@@ -335,7 +321,11 @@
                 const res = await fetch('/api/files');
                 const data = await res.json();
                 
-                // Lấy tất cả các file thật từ server
+                if (data.files.length === 0 && pendingUploads.length === 0) { 
+                    container.innerHTML = '<p style="text-align:center;color:#999;">Chưa có file.</p>'; 
+                    return; 
+                }
+
                 let html = data.files.map(f => {
                     const isDuplicate = pendingUploads.some(p => p.name === f.name);
                     if (isDuplicate) return ''; 
@@ -356,21 +346,7 @@
                     </div>
                 `}).join('');
 
-                // Lấy tất cả các thẻ thanh tiến trình (chưa tải xong) và giữ lại
-                let pendingHtml = '';
-                container.querySelectorAll('.file-item').forEach(el => {
-                    if (el.id.startsWith('file-item-up_')) {
-                        // Cập nhật lại đúng phần tử đang tải đó
-                        pendingHtml += el.outerHTML;
-                    }
-                });
-
-                // Gộp lại: Các thanh tiến trình đang chờ xếp trên, các file thật xếp dưới
-                if (data.files.length === 0 && pendingHtml === '') {
-                    container.innerHTML = '<p style="text-align:center;color:#999;">Chưa có file.</p>'; 
-                } else {
-                    container.innerHTML = pendingHtml + html;
-                }
+                container.innerHTML = html;
                 
             } catch (err) {}
         }
@@ -405,6 +381,7 @@
             return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
         }
 
+        // ==================== PHẦN VĂN BẢN ====================
         let notesList = [];
         let currentEditIndex = -1;
 

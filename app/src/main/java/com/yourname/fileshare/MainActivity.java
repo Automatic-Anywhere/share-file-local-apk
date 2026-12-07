@@ -13,7 +13,6 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
-import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -46,14 +45,16 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -543,10 +544,14 @@ public class MainActivity extends AppCompatActivity {
                 if (data.getClipData() != null) {
                     ClipData clipData = data.getClipData();
                     for (int i = 0; i < clipData.getItemCount(); i++) {
-                        processFileUri(clipData.getItemAt(i).getUri());
+                        Uri fileUri = clipData.getItemAt(i).getUri();
+                        String fileName = getFileName(fileUri);
+                        uploadFileToServer(fileUri, fileName); // Tải trực tiếp lên Server qua Java
                     }
                 } else if (data.getData() != null) {
-                    processFileUri(data.getData());
+                    Uri fileUri = data.getData();
+                    String fileName = getFileName(fileUri);
+                    uploadFileToServer(fileUri, fileName); // Tải trực tiếp lên Server qua Java
                 }
             }
             return;
@@ -566,26 +571,67 @@ public class MainActivity extends AppCompatActivity {
         super.onActivityResult(requestCode, resultCode, data);
     }
 
-    private void processFileUri(Uri uri) {
-        String fileName = getFileName(uri);
+    private void uploadFileToServer(Uri fileUri, String fileName) {
+        String urlStr = currentConnectedUrl + "/api/upload";
+        if (urlStr.startsWith("http://") == false) {
+            // Nếu không phải đang kết nối tới server, chặn lại
+            return; 
+        }
+
+        // Gửi thông báo trạng thái sang JS
+        webView.post(() -> webView.evaluateJavascript("if(window.onFileUploadStarted) window.onFileUploadStarted('" + fileName.replace("'", "\\'") + "');", null));
+
         new Thread(() -> {
             try {
-                InputStream inputStream = getContentResolver().openInputStream(uri);
-                ByteArrayOutputStream byteBuffer = new ByteArrayOutputStream();
-                byte[] buffer = new byte[8192];
-                int len;
-                while ((len = inputStream.read(buffer)) != -1) {
-                    byteBuffer.write(buffer, 0, len);
-                }
-                byte[] bytes = byteBuffer.toByteArray();
-                String base64Data = Base64.encodeToString(bytes, Base64.DEFAULT);
+                String boundary = "*****" + System.currentTimeMillis() + "*****";
+                URL url = new URL(urlStr);
+                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                conn.setDoOutput(true);
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
 
-                runOnUiThread(() -> {
-                    String js = "window.onFilePickedNative('" + base64Data.replace("\n", "") + "', '" + fileName.replace("'", "\\'") + "');";
-                    webView.evaluateJavascript(js, null);
-                });
+                DataOutputStream request = new DataOutputStream(conn.getOutputStream());
+                request.writeBytes("--" + boundary + "\r\n");
+                request.writeBytes("Content-Disposition: form-data; name=\"files\"; filename=\"" + fileName + "\"\r\n");
+                request.writeBytes("Content-Type: application/octet-stream\r\n\r\n");
+
+                InputStream inputStream = getContentResolver().openInputStream(fileUri);
+                byte[] buffer = new byte[8192];
+                int bytesRead;
+                long totalBytes = 0;
+                long fileSize = -1;
+
+                // Lấy kích thước file để tính %
+                try (Cursor cursor = getContentResolver().query(fileUri, null, null, null, null)) {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        int sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE);
+                        if (sizeIndex != -1) fileSize = cursor.getLong(sizeIndex);
+                    }
+                }
+
+                while ((bytesRead = inputStream.read(buffer)) != -1) {
+                    request.write(buffer, 0, bytesRead);
+                    totalBytes += bytesRead;
+                    
+                    if (fileSize > 0) {
+                        int percent = (int) ((totalBytes * 100) / fileSize);
+                        final int p = percent;
+                        webView.post(() -> webView.evaluateJavascript("if(window.onFileUploadProgress) window.onFileUploadProgress('" + fileName.replace("'", "\\'") + "', " + p + ");", null));
+                    }
+                }
+                inputStream.close();
+                request.writeBytes("\r\n--" + boundary + "--\r\n");
+                request.flush();
+                request.close();
+
+                int responseCode = conn.getResponseCode();
+                if (responseCode == 200) {
+                    webView.post(() -> webView.evaluateJavascript("if(window.onFileUploadFinished) window.onFileUploadFinished('" + fileName.replace("'", "\\'") + "', true);", null));
+                } else {
+                    webView.post(() -> webView.evaluateJavascript("if(window.onFileUploadFinished) window.onFileUploadFinished('" + fileName.replace("'", "\\'") + "', false);", null));
+                }
             } catch (Exception e) {
-                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Lỗi đọc file", Toast.LENGTH_SHORT).show());
+                webView.post(() -> webView.evaluateJavascript("if(window.onFileUploadFinished) window.onFileUploadFinished('" + fileName.replace("'", "\\'") + "', false);", null));
             }
         }).start();
     }

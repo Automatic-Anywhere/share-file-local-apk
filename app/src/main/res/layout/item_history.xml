@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="#ffffff"
+    android:padding="12dp"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:elevation="2dp"
+    android:layout_marginBottom="8dp">
+
+    <View
+        android:id="@+id/viewStatus"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:background="@drawable/circle_red"
+        android:layout_marginRight="15dp" />
+
+    <!-- Tên thiết bị và IP -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tvName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:textColor="#333"
+            android:text="Tên thiết bị" />
+
+        <TextView
+            android:id="@+id/tvUrl"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="12sp"
+            android:textColor="#888"
+            android:text="http://192.168.1.15:8000" />
+    </LinearLayout>
+
+    <!-- Nút Tham gia (Play) -->
+    <Button
+        android:id="@+id/btnPlay"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:text="▶️"
+        android:padding="0dp"
+        android:insetLeft="0dp"
+        android:insetTop="0dp"
+        android:insetRight="0dp"
+        android:insetBottom="0dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:textSize="18sp"
+        android:layout_marginRight="5dp" />
+
+    <!-- Nút Sửa -->
+    <Button
+        android:id="@+id/btnEdit"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:text="✏️"
+        android:padding="0dp"
+        android:insetLeft="0dp"
+        android:insetTop="0dp"
+        android:insetRight="0dp"
+        android:insetBottom="0dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:textSize="20sp"
+        android:layout_marginRight="5dp" />
+
+    <!-- Nút Xóa -->
+    <Button
+        android:id="@+id/btnDelete"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:text="🗑️"
+        android:padding="0dp"
+        android:insetLeft="0dp"
+        android:insetTop="0dp"
+        android:insetRight="0dp"
+        android:insetBottom="0dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:textSize="20sp" />
+
+</LinearLayout>

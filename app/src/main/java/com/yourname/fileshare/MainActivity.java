@@ -1,7 +1,6 @@
 package com.yourname.fileshare;
 
 import android.annotation.SuppressLint;
-import android.app.DownloadManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -49,6 +48,7 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
@@ -483,40 +483,56 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // TẢI FILE TỰ ĐỘNG QUA DOWNLOAD MANAGER VÀO THƯ MỤC DOWNLOADS
+        // TẢI FILE BẰNG LUỒNG RIÊNG (ĐẢM BẢO LƯU VÀO THƯ MỤC DOWNLOAD)
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
-            try {
-                DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
-                request.setMimeType(mimeType);
-                request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                
-                String cookies = CookieManager.getInstance().getCookie(url);
-                request.addRequestHeader("cookie", cookies);
-                request.addRequestHeader("User-Agent", userAgent);
-
-                String filename = URLUtil.guessFileName(url, contentDisposition, mimeType);
-                if (filename.endsWith(".bin") || filename.matches("^\\d+$") || !filename.contains(".")) {
-                    String[] parts = url.split("/");
-                    if (parts.length > 0) {
-                        String lastPart = parts[parts.length - 1];
-                        if (lastPart.contains("?")) lastPart = lastPart.split("\\?")[0];
-                        filename = android.net.Uri.decode(lastPart);
-                        if (!filename.contains(".")) filename = URLUtil.guessFileName(url, contentDisposition, mimeType);
-                    }
+            String filename = URLUtil.guessFileName(url, contentDisposition, mimeType);
+            if (filename.endsWith(".bin") || filename.matches("^\\d+$") || !filename.contains(".")) {
+                String[] parts = url.split("/");
+                if (parts.length > 0) {
+                    String lastPart = parts[parts.length - 1];
+                    if (lastPart.contains("?")) lastPart = lastPart.split("\\?")[0];
+                    filename = android.net.Uri.decode(lastPart);
                 }
-
-                request.setTitle(filename);
-                request.setDescription("Đang tải file...");
-                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename);
-                
-                DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-                if (dm != null) { 
-                    dm.enqueue(request); 
-                    Toast.makeText(this, "Đang tải: " + filename, Toast.LENGTH_SHORT).show(); 
-                }
-            } catch (Exception e) { 
-                Toast.makeText(this, "Lỗi tải file", Toast.LENGTH_LONG).show(); 
             }
+            
+            Toast.makeText(this, "Đang tải: " + filename, Toast.LENGTH_SHORT).show();
+            final String finalFilename = filename;
+            
+            new Thread(() -> {
+                try {
+                    java.net.URL urlObj = new java.net.URL(url);
+                    java.net.HttpURLConnection conn = (java.net.HttpURLConnection) urlObj.openConnection();
+                    conn.connect();
+
+                    File downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                    if (!downloadDir.exists()) downloadDir.mkdirs();
+                    
+                    File file = new File(downloadDir, finalFilename);
+                    if (file.exists()) file.delete(); // Tự động ghi đè
+
+                    InputStream input = conn.getInputStream();
+                    FileOutputStream output = new FileOutputStream(file);
+
+                    byte[] buffer = new byte[8192];
+                    int len;
+                    while ((len = input.read(buffer)) > 0) {
+                        output.write(buffer, 0, len);
+                    }
+                    output.close();
+                    input.close();
+
+                    runOnUiThread(() -> {
+                        Toast.makeText(this, "✅ Đã lưu file vào thư mục Download!", Toast.LENGTH_LONG).show();
+                        // Quét lại MediaStore để file hiện lên thanh thông báo và File Manager
+                        Intent mediaScanIntent = new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE);
+                        mediaScanIntent.setData(Uri.fromFile(file));
+                        sendBroadcast(mediaScanIntent);
+                    });
+
+                } catch (Exception e) {
+                    runOnUiThread(() -> Toast.makeText(this, "❌ Lỗi lưu file: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+                }
+            }).start();
         });
     }
 
